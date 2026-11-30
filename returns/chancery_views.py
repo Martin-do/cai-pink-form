@@ -1,18 +1,32 @@
 """Chancery-only views: compliance board, financial summary, unlock, waiver, payments, settings."""
+import csv
+import datetime
+import io
+import json
 from decimal import Decimal
 
+import openpyxl
 from django.contrib import messages
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Sum
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from directory.access import chancery_required
-from directory.models import Assignment, Deanery, Parish
+from directory.models import AccountProfile, Assignment, Deanery, Parish
 
 from . import services
 from .forms import LevyPaymentForm, PeriodForm, UnlockForm, WaiverForm
-from .models import LineItem, QuarterlyReturn, ReportingPeriod
+from .models import (
+    Announcement,
+    IncomeEntry,
+    LineItem,
+    MandatoryCollectionSchedule,
+    PortalNotification,
+    QuarterlyReturn,
+    ReportingPeriod,
+)
 
 
 def _selected_period(request):
@@ -72,6 +86,9 @@ def chancery_dashboard(request):
         "outstanding": Decimal("0.00"),
     }
 
+    received_awaiting = 0
+    deanery_buckets = {}
+
     for p in parishes:
         ret = returns_by_parish.get(p.id)
         if ret is None:
@@ -88,6 +105,14 @@ def chancery_dashboard(request):
             totals["not_started"] += 1
         if period and period.is_overdue and (ret is None or not ret.is_filed):
             totals["overdue"] += 1
+        if ret and ret.status == QuarterlyReturn.STATUS_SUBMITTED:
+            received_awaiting += 1
+
+        dname = p.deanery.name
+        b = deanery_buckets.setdefault(dname, {"name": dname, "total": 0, "filed": 0})
+        b["total"] += 1
+        if ret and ret.is_filed:
+            b["filed"] += 1
 
         if ret:
             totals["income"] += ret.total_income
@@ -112,6 +137,19 @@ def chancery_dashboard(request):
     totals["compliance_pct"] = (
         round((totals["filed"] / totals["parishes"]) * 100) if totals["parishes"] else 0
     )
+
+    # Smart "Needs Attention" queue & Deanery chart data
+    today = timezone.localdate()
+    pending_signups = AccountProfile.objects.filter(status=AccountProfile.STATUS_PENDING).count()
+    upcoming_mc = MandatoryCollectionSchedule.objects.filter(
+        scheduled_date__gte=today
+    ).select_related("line_item").order_by("scheduled_date").first()
+
+    deanery_chart = [
+        {"name": b["name"], "pct": round((b["filed"] / b["total"]) * 100) if b["total"] else 0}
+        for b in deanery_buckets.values()
+    ]
+
     return render(
         request,
         "chancery/dashboard.html",
@@ -123,6 +161,12 @@ def chancery_dashboard(request):
             "status_filter": status_filter,
             "rows": rows,
             "totals": totals,
+            "attention": {
+                "received_awaiting": received_awaiting,
+                "pending_signups": pending_signups,
+                "upcoming_mc": upcoming_mc,
+            },
+            "deanery_chart_json": json.dumps(deanery_chart),
         },
     )
 
@@ -320,3 +364,310 @@ def line_items(request):
             "expense_lines": LineItem.objects.filter(kind=LineItem.KIND_EXPENSE),
         },
     )
+
+
+@chancery_required
+def chancery_pink_sheet(request):
+    """Direct preview of the Pink Sheet structure inside the Chancery portal."""
+    income_lines = list(LineItem.objects.filter(kind=LineItem.KIND_INCOME, active=True))
+    expense_lines = list(LineItem.objects.filter(kind=LineItem.KIND_EXPENSE, active=True))
+    levy_count = sum(1 for li in income_lines if li.is_levyable)
+    mandatory_count = sum(1 for li in income_lines if li.group == "Mandatory Collections")
+    return render(
+        request,
+        "chancery/pink_sheet.html",
+        {
+            "income_lines": income_lines,
+            "expense_lines": expense_lines,
+            "levy_count": levy_count,
+            "mandatory_count": mandatory_count,
+        },
+    )
+
+
+@chancery_required
+def chancery_mandatory(request):
+    """Dedicated Mandatory Collections calendar, import/push, and submission tracking."""
+    today = timezone.localdate()
+    year_param = request.GET.get("year")
+    year = int(year_param) if year_param and year_param.isdigit() else today.year
+    status_filter = request.GET.get("status", "all")
+
+    mandatory_lines = list(
+        LineItem.objects.filter(kind=LineItem.KIND_INCOME, group="Mandatory Collections", active=True)
+    )
+    schedules = list(
+        MandatoryCollectionSchedule.objects.filter(year=year).select_related("line_item")
+    )
+    sched_by_line = {s.line_item_id: s for s in schedules}
+
+    # Aggregate submitted amounts per mandatory line for the selected year
+    submitted_by_line = dict(
+        IncomeEntry.objects.filter(
+            ret__period__year=year,
+            ret__status__in=QuarterlyReturn.FILED_STATUSES,
+            line__group="Mandatory Collections",
+        )
+        .values("line_id")
+        .annotate(total=Sum("central") + Sum("outstation") + Sum("other"))
+        .values_list("line_id", "total")
+    )
+
+    chart_data = []
+    for li in mandatory_lines:
+        amt = float(submitted_by_line.get(li.id) or 0)
+        if amt > 0 or li.id in sched_by_line:
+            chart_data.append({"name": li.label[:18], "amount": round(amt / 1_000_000, 2) if amt >= 100000 else round(amt, 2), "raw": amt})
+    chart_data.sort(key=lambda x: x["raw"], reverse=True)
+
+    # Parish submission status for filed returns in this year
+    parishes = list(Parish.objects.filter(active=True, submits_returns=True).select_related("deanery"))
+    filed_parish_totals = dict(
+        IncomeEntry.objects.filter(
+            ret__period__year=year,
+            ret__status__in=QuarterlyReturn.FILED_STATUSES,
+            line__group="Mandatory Collections",
+        )
+        .values("ret__parish_id")
+        .annotate(total=Sum("central") + Sum("outstation") + Sum("other"))
+        .values_list("ret__parish_id", "total")
+    )
+
+    parish_rows = []
+    reported_count = 0
+    total_submitted_ytd = Decimal("0.00")
+    for p in parishes:
+        tot = filed_parish_totals.get(p.id)
+        has_submitted = tot is not None
+        if has_submitted:
+            reported_count += 1
+            total_submitted_ytd += tot
+        if status_filter == "pending" and has_submitted:
+            continue
+        parish_rows.append({"parish": p, "submitted_total": tot, "has_submitted": has_submitted})
+
+    return render(
+        request,
+        "chancery/mandatory.html",
+        {
+            "year": year,
+            "years": sorted({today.year - 1, today.year, today.year + 1, year}, reverse=True),
+            "today": today,
+            "mandatory_lines": mandatory_lines,
+            "schedules": schedules,
+            "chart_json": json.dumps(chart_data[:8]),
+            "parish_rows": parish_rows,
+            "status_filter": status_filter,
+            "total_parishes": len(parishes),
+            "reported_count": reported_count,
+            "pending_count": len(parishes) - reported_count,
+            "total_submitted_ytd": total_submitted_ytd,
+        },
+    )
+
+
+@chancery_required
+@require_POST
+def mandatory_schedule_save(request):
+    year = int(request.POST.get("year") or timezone.localdate().year)
+    line_id = request.POST.get("line_item_id")
+    custom_name = (request.POST.get("custom_name") or "").strip()[:150]
+    raw_date = request.POST.get("scheduled_date") or ""
+    days_before = int(request.POST.get("reminder_days_before") or 5)
+    note = (request.POST.get("note") or "").strip()[:255]
+
+    try:
+        scheduled_date = datetime.date.fromisoformat(raw_date)
+    except ValueError:
+        messages.error(request, "Please select a valid scheduled date.")
+        return redirect(f"/chancery/mandatory/?year={year}")
+
+    if custom_name:
+        code = f"MC{MandatoryCollectionSchedule.objects.count() + 100}"
+        li, _ = LineItem.objects.get_or_create(
+            kind=LineItem.KIND_INCOME,
+            group="Mandatory Collections",
+            label__iexact=custom_name,
+            defaults={"code": code[:10], "label": custom_name, "order": 99, "is_levyable": False},
+        )
+    elif line_id and line_id.isdigit():
+        li = get_object_or_404(LineItem, pk=int(line_id), kind=LineItem.KIND_INCOME)
+    else:
+        messages.error(request, "Select a Mandatory Collection or enter a new collection name.")
+        return redirect(f"/chancery/mandatory/?year={year}")
+
+    MandatoryCollectionSchedule.objects.update_or_create(
+        year=year,
+        line_item=li,
+        defaults={
+            "scheduled_date": scheduled_date,
+            "reminder_days_before": max(0, min(days_before, 30)),
+            "note": note,
+        },
+    )
+    messages.success(request, f"Scheduled '{li.label}' for {scheduled_date:%d %b %Y}.")
+    return redirect(f"/chancery/mandatory/?year={year}")
+
+
+@chancery_required
+def mandatory_template(request):
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["collection_name", "scheduled_date", "reminder_days_before", "note"])
+    w.writerow(["Epiphany", "2026-01-04", "5", "Annual Epiphany collection"])
+    w.writerow(["Mission Sunday", "2026-10-18", "5", "World Mission Sunday"])
+    resp = HttpResponse(buf.getvalue(), content_type="text/csv")
+    resp["Content-Disposition"] = 'attachment; filename="mandatory_collections_template.csv"'
+    return resp
+
+
+@chancery_required
+@require_POST
+def mandatory_import(request):
+    year = int(request.POST.get("year") or timezone.localdate().year)
+    upload = request.FILES.get("calendar_file")
+    if not upload:
+        messages.error(request, "Please upload a CSV or Excel (.xlsx) file.")
+        return redirect(f"/chancery/mandatory/?year={year}")
+
+    rows = []
+    fname = upload.name.lower()
+    try:
+        if fname.endswith(".xlsx"):
+            wb = openpyxl.load_workbook(upload, data_only=True)
+            ws = wb.active
+            data = list(ws.iter_rows(values_only=True))
+            if data:
+                headers = [str(h or "").strip().lower() for h in data[0]]
+                for r in data[1:]:
+                    if any(r):
+                        rows.append(dict(zip(headers, r)))
+        else:
+            decoded = upload.read().decode("utf-8-sig")
+            reader = csv.DictReader(io.StringIO(decoded))
+            for r in reader:
+                rows.append({(k or "").strip().lower(): v for k, v in r.items()})
+    except Exception as exc:
+        messages.error(request, f"Could not read file: {exc}")
+        return redirect(f"/chancery/mandatory/?year={year}")
+
+    imported = 0
+    for idx, row in enumerate(rows, start=1):
+        name = str(row.get("collection_name") or row.get("name") or row.get("collection") or "").strip()
+        raw_dt = row.get("scheduled_date") or row.get("date")
+        if not name or not raw_dt:
+            continue
+        if isinstance(raw_dt, datetime.datetime):
+            dt = raw_dt.date()
+        elif isinstance(raw_dt, datetime.date):
+            dt = raw_dt
+        else:
+            try:
+                dt = datetime.date.fromisoformat(str(raw_dt).strip()[:10])
+            except ValueError:
+                continue
+        days = int(row.get("reminder_days_before") or 5)
+        note = str(row.get("note") or "")[:255]
+        li = LineItem.objects.filter(kind=LineItem.KIND_INCOME, group="Mandatory Collections", label__iexact=name).first()
+        if not li:
+            li = LineItem.objects.create(
+                code=f"MI{year % 100}{idx}"[:10],
+                kind=LineItem.KIND_INCOME,
+                group="Mandatory Collections",
+                label=name[:150],
+                order=200 + idx,
+                is_levyable=False,
+            )
+        MandatoryCollectionSchedule.objects.update_or_create(
+            year=year,
+            line_item=li,
+            defaults={"scheduled_date": dt, "reminder_days_before": days, "note": note},
+        )
+        imported += 1
+
+    messages.success(request, f"Imported {imported} Mandatory Collection schedule(s) for {year}.")
+    return redirect(f"/chancery/mandatory/?year={year}")
+
+
+@chancery_required
+@require_POST
+def mandatory_push(request):
+    year = int(request.POST.get("year") or timezone.localdate().year)
+    qs = MandatoryCollectionSchedule.objects.filter(year=year).select_related("line_item")
+    count = qs.count()
+    if not count:
+        messages.warning(request, f"No Mandatory Collection dates are scheduled for {year} yet.")
+        return redirect(f"/chancery/mandatory/?year={year}")
+
+    now = timezone.now()
+    qs.update(is_published=True, published_at=now)
+    parishes = Parish.objects.filter(active=True, submits_returns=True)
+    notified = 0
+    for p in parishes:
+        notified += services.notify_parish_priests(
+            p,
+            f"{year} Mandatory Collections Calendar Published",
+            f"The Chancery has published {count} dated Mandatory Collections for {year}. Open the Mandatory tab in your portal to view dates and log collections.",
+            kind=PortalNotification.KIND_REMINDER,
+            link=f"/portal/parish/{p.pk}/log/?tab=mandatory",
+            send_email=True,
+        )
+    messages.success(request, f"Pushed {year} Mandatory Collections calendar ({count} dates) to parishes ({notified} priest notifications sent).")
+    return redirect(f"/chancery/mandatory/?year={year}")
+
+
+@chancery_required
+def chancery_announcements(request):
+    return render(
+        request,
+        "chancery/announcements.html",
+        {
+            "announcements": Announcement.objects.select_related("deanery", "created_by")[:20],
+            "deaneries": Deanery.objects.all(),
+            "audiences": Announcement.AUDIENCE_CHOICES,
+        },
+    )
+
+
+@chancery_required
+@require_POST
+def announcement_push(request):
+    title = (request.POST.get("title") or "").strip()[:180]
+    body = (request.POST.get("body") or "").strip()
+    audience = request.POST.get("audience") or Announcement.AUDIENCE_ALL
+    deanery_id = request.POST.get("deanery_id")
+    send_email = request.POST.get("send_email") == "on"
+
+    if not title or not body:
+        messages.error(request, "Please enter both a subject and message.")
+        return redirect("chancery_announcements")
+
+    deanery = Deanery.objects.filter(pk=deanery_id).first() if (audience == Announcement.AUDIENCE_DEANERY and deanery_id) else None
+    parishes = Parish.objects.filter(active=True, submits_returns=True)
+    if deanery:
+        parishes = parishes.filter(deanery=deanery)
+    elif audience == Announcement.AUDIENCE_PENDING:
+        period = services.period_for_today()
+        if period:
+            filed_ids = QuarterlyReturn.objects.filter(
+                period=period, status__in=QuarterlyReturn.FILED_STATUSES
+            ).values_list("parish_id", flat=True)
+            parishes = parishes.exclude(pk__in=filed_ids)
+
+    sent_count = 0
+    for p in parishes:
+        sent_count += services.notify_parish_priests(
+            p, title, body, kind=PortalNotification.KIND_ANNOUNCEMENT, link="/portal/", send_email=send_email
+        )
+
+    Announcement.objects.create(
+        title=title,
+        body=body,
+        audience=audience,
+        deanery=deanery,
+        send_email=send_email,
+        sent_count=sent_count,
+        created_by=request.user,
+    )
+    messages.success(request, f"Broadcast sent ({sent_count} priest notification{'s' if sent_count != 1 else ''}).")
+    return redirect("chancery_announcements")

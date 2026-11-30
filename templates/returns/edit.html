@@ -4,7 +4,7 @@
 {% block page_title %}{{ parish.name }} &middot; {{ period.label }}{% endblock %}
 {% block topbar_actions %}
   <span class="badge badge-{{ ret.status }}">{{ ret.get_status_display }}</span>
-  <a class="btn btn-sm" href="{% url 'my_dashboard' %}">Back to My Parishes</a>
+  <a class="btn btn-sm hide-mobile" href="{% url 'my_dashboard' %}">Back to My Parishes</a>
 {% endblock %}
 
 {% block content %}
@@ -22,7 +22,7 @@
   {% csrf_token %}
   <input type="hidden" name="tab" id="active-tab-input" value="income">
 
-  <div class="kpi-grid">
+  <div class="kpi-grid kpi-grid-mobile-2">
     <div class="kpi-card">
       <div class="kpi-top"><span class="kpi-label">Opening Balance</span></div>
       {% if ret.opening_balance_carried %}
@@ -37,12 +37,12 @@
     <div class="kpi-card">
       <div class="kpi-top"><span class="kpi-label">Total Income</span></div>
       <div class="kpi-value">{{ CURRENCY }}<span id="sum-income">{{ sheet.summary.total_income|floatformat:2|intcomma }}</span></div>
-      <div class="kpi-sub">All 3 months combined</div>
+      <div class="kpi-sub hide-mobile">All 3 months combined</div>
     </div>
     <div class="kpi-card">
       <div class="kpi-top"><span class="kpi-label">Total Expenditure</span></div>
       <div class="kpi-value">{{ CURRENCY }}<span id="sum-expense">{{ sheet.summary.total_expenditure|floatformat:2|intcomma }}</span></div>
-      <div class="kpi-sub">All 3 months combined</div>
+      <div class="kpi-sub hide-mobile">All 3 months combined</div>
     </div>
     <div class="kpi-card">
       <div class="kpi-top"><span class="kpi-label">Cathedraticum ({{ period.levy_percent }}%)</span></div>
@@ -54,11 +54,11 @@
   <div class="stepper" role="tablist">
     <button type="button" class="step-btn active" data-tab="income">
       <span class="step-num">1</span>
-      <span>Income Register</span>
+      <span>Income</span>
     </button>
     <button type="button" class="step-btn" data-tab="expense">
       <span class="step-num">2</span>
-      <span>Expenditure Register</span>
+      <span>Expenditure</span>
     </button>
     <button type="button" class="step-btn" data-tab="summary">
       <span class="step-num">3</span>
@@ -71,7 +71,7 @@
     <div class="panel panel-accent">
       <div class="panel-header">
         <div>
-          <h2>Monthly Income / Collection Register</h2>
+          <h2>Monthly Income Register</h2>
           <div class="small muted">Lines tagged <span class="badge badge-levy badge-plain">Levyable</span> count towards the {{ period.levy_percent }}% Cathedraticum.</div>
         </div>
         <div class="search-box" style="max-width:260px">
@@ -79,8 +79,13 @@
           <input type="text" placeholder="Filter income lines..." data-sheet-filter="#inc-sheet-table">
         </div>
       </div>
+      <div class="mobile-month-switcher" data-month-switch="#inc-sheet-table">
+        {% for mnum, mname in months %}
+          <button type="button" class="month-pill-btn {% if forloop.first %}active{% endif %}" data-month="{{ forloop.counter }}">{{ mname }}</button>
+        {% endfor %}
+      </div>
       <div class="table-scroll">
-        <table id="inc-sheet-table">
+        <table id="inc-sheet-table" class="sheet-mobile-table" data-active-month="1">
           <thead>
             <tr>
               <th rowspan="2" style="min-width:220px">Income source</th>
@@ -102,7 +107,7 @@
               <tr class="group-row"><td colspan="11">{{ grp }}</td></tr>
               {% for r in rows %}
                 <tr data-inc-line="{{ r.line.id }}" data-levyable="{% if r.line.is_levyable %}1{% else %}0{% endif %}" data-line-label="{{ grp }} {{ r.line.label }}">
-                  <td>
+                  <td class="sheet-label-cell">
                     <div style="font-weight:500">{{ r.line.label }}</div>
                     {% if r.line.is_levyable %}<span class="badge badge-levy badge-plain" style="margin-top:.2rem">Levyable</span>{% endif %}
                     {% if r.line.needs_detail %}
@@ -111,23 +116,61 @@
                     {% endif %}
                   </td>
                   {% for m in r.months %}
-                    <td style="border-left:1px solid var(--border-soft)">
-                      <input class="money" type="number" step="0.01" min="0"
-                             name="inc-{{ r.line.id }}-{{ forloop.counter }}-c"
-                             value="{% if m.central %}{{ m.central }}{% endif %}" placeholder="0">
-                    </td>
-                    <td>
-                      <input class="money" type="number" step="0.01" min="0"
-                             name="inc-{{ r.line.id }}-{{ forloop.counter }}-o"
-                             value="{% if m.outstation %}{{ m.outstation }}{% endif %}" placeholder="0">
-                    </td>
-                    <td>
-                      <input class="money" type="number" step="0.01" min="0"
-                             name="inc-{{ r.line.id }}-{{ forloop.counter }}-x"
-                             value="{% if m.other %}{{ m.other }}{% endif %}" placeholder="0">
-                    </td>
+                    {% if r.location_scope == "central" %}
+                      <td class="sheet-input-cell" data-month="{{ forloop.counter }}" data-col-label="Amount ({{ CURRENCY }})" style="border-left:1px solid var(--border-soft)">
+                        <input class="money" type="number" step="0.01" min="0"
+                               name="inc-{{ r.line.id }}-{{ forloop.counter }}-c"
+                               value="{% if m.central %}{{ m.central }}{% endif %}" placeholder="0">
+                      </td>
+                      <td class="sheet-na-cell" data-month="{{ forloop.counter }}">
+                        —{% if m.outstation %}<input class="money" type="hidden" name="inc-{{ r.line.id }}-{{ forloop.counter }}-o" value="{{ m.outstation }}">{% endif %}
+                      </td>
+                      <td class="sheet-na-cell" data-month="{{ forloop.counter }}">
+                        —{% if m.other %}<input class="money" type="hidden" name="inc-{{ r.line.id }}-{{ forloop.counter }}-x" value="{{ m.other }}">{% endif %}
+                      </td>
+                    {% elif r.location_scope == "outstation" %}
+                      <td class="sheet-na-cell" data-month="{{ forloop.counter }}" style="border-left:1px solid var(--border-soft)">
+                        —{% if m.central %}<input class="money" type="hidden" name="inc-{{ r.line.id }}-{{ forloop.counter }}-c" value="{{ m.central }}">{% endif %}
+                      </td>
+                      <td class="sheet-input-cell" data-month="{{ forloop.counter }}" data-col-label="Amount ({{ CURRENCY }})">
+                        <input class="money" type="number" step="0.01" min="0"
+                               name="inc-{{ r.line.id }}-{{ forloop.counter }}-o"
+                               value="{% if m.outstation %}{{ m.outstation }}{% endif %}" placeholder="0">
+                      </td>
+                      <td class="sheet-na-cell" data-month="{{ forloop.counter }}">
+                        —{% if m.other %}<input class="money" type="hidden" name="inc-{{ r.line.id }}-{{ forloop.counter }}-x" value="{{ m.other }}">{% endif %}
+                      </td>
+                    {% elif r.location_scope == "other" %}
+                      <td class="sheet-na-cell" data-month="{{ forloop.counter }}" style="border-left:1px solid var(--border-soft)">
+                        —{% if m.central %}<input class="money" type="hidden" name="inc-{{ r.line.id }}-{{ forloop.counter }}-c" value="{{ m.central }}">{% endif %}
+                      </td>
+                      <td class="sheet-na-cell" data-month="{{ forloop.counter }}">
+                        —{% if m.outstation %}<input class="money" type="hidden" name="inc-{{ r.line.id }}-{{ forloop.counter }}-o" value="{{ m.outstation }}">{% endif %}
+                      </td>
+                      <td class="sheet-input-cell" data-month="{{ forloop.counter }}" data-col-label="Amount ({{ CURRENCY }})">
+                        <input class="money" type="number" step="0.01" min="0"
+                               name="inc-{{ r.line.id }}-{{ forloop.counter }}-x"
+                               value="{% if m.other %}{{ m.other }}{% endif %}" placeholder="0">
+                      </td>
+                    {% else %}
+                      <td class="sheet-input-cell" data-month="{{ forloop.counter }}" data-col-label="Central" style="border-left:1px solid var(--border-soft)">
+                        <input class="money" type="number" step="0.01" min="0"
+                               name="inc-{{ r.line.id }}-{{ forloop.counter }}-c"
+                               value="{% if m.central %}{{ m.central }}{% endif %}" placeholder="0">
+                      </td>
+                      <td class="sheet-input-cell" data-month="{{ forloop.counter }}" data-col-label="Outstation">
+                        <input class="money" type="number" step="0.01" min="0"
+                               name="inc-{{ r.line.id }}-{{ forloop.counter }}-o"
+                               value="{% if m.outstation %}{{ m.outstation }}{% endif %}" placeholder="0">
+                      </td>
+                      <td class="sheet-input-cell" data-month="{{ forloop.counter }}" data-col-label="Other">
+                        <input class="money" type="number" step="0.01" min="0"
+                               name="inc-{{ r.line.id }}-{{ forloop.counter }}-x"
+                               value="{% if m.other %}{{ m.other }}{% endif %}" placeholder="0">
+                      </td>
+                    {% endif %}
                   {% endfor %}
-                  <td class="num" style="border-left:1px solid var(--border-soft);font-weight:700" data-row-total>
+                  <td class="num sheet-total-cell" style="border-left:1px solid var(--border-soft);font-weight:700" data-row-total>
                     {{ r.total|floatformat:2|intcomma }}
                   </td>
                 </tr>
@@ -138,7 +181,7 @@
       </div>
       <div class="panel-header" style="border-top:1px solid var(--border-soft);border-bottom:none">
         <span class="small muted">Step 1 of 3</span>
-        <button type="button" class="btn btn-soft btn-sm" data-step-goto="expense">Next: Expenditure Register &rarr;</button>
+        <button type="button" class="btn btn-soft btn-sm" data-step-goto="expense">Next: Expenditure &rarr;</button>
       </div>
     </div>
   </div>
@@ -156,8 +199,13 @@
           <input type="text" placeholder="Filter expenditure lines..." data-sheet-filter="#exp-sheet-table">
         </div>
       </div>
+      <div class="mobile-month-switcher" data-month-switch="#exp-sheet-table">
+        {% for mnum, mname in months %}
+          <button type="button" class="month-pill-btn {% if forloop.first %}active{% endif %}" data-month="{{ forloop.counter }}">{{ mname }}</button>
+        {% endfor %}
+      </div>
       <div class="table-scroll">
-        <table id="exp-sheet-table">
+        <table id="exp-sheet-table" class="sheet-mobile-table" data-active-month="1">
           <thead>
             <tr>
               <th style="min-width:240px">Expenditure heading</th>
@@ -173,16 +221,16 @@
               <tr class="group-row"><td colspan="6">{{ grp }}</td></tr>
               {% for r in rows %}
                 <tr data-exp-line="{{ r.line.id }}" data-line-label="{{ grp }} {{ r.line.label }}">
-                  <td style="font-weight:500">{{ r.line.label }}</td>
+                  <td class="sheet-label-cell" style="font-weight:500">{{ r.line.label }}</td>
                   {% for m in r.months %}
-                    <td class="num">
+                    <td class="num sheet-input-cell" data-month="{{ forloop.counter }}" data-col-label="Amount ({{ CURRENCY }})">
                       <input class="money" type="number" step="0.01" min="0"
                              name="exp-{{ r.line.id }}-{{ forloop.counter }}-a"
                              value="{% if m.amount %}{{ m.amount }}{% endif %}" placeholder="0">
                     </td>
                   {% endfor %}
-                  <td class="num" style="font-weight:700" data-row-total>{{ r.total|floatformat:2|intcomma }}</td>
-                  <td>
+                  <td class="num sheet-total-cell" style="font-weight:700" data-row-total>{{ r.total|floatformat:2|intcomma }}</td>
+                  <td class="sheet-note-cell" data-col-label="Payee / Voucher">
                     <input type="text" name="exp-{{ r.line.id }}-1-n" value="{{ r.months.0.note }}"
                            placeholder="Optional note / voucher" style="font-size:12px">
                   </td>
@@ -193,7 +241,7 @@
         </table>
       </div>
       <div class="panel-header" style="border-top:1px solid var(--border-soft);border-bottom:none">
-        <button type="button" class="btn btn-sm" data-step-goto="income">&larr; Back to Income</button>
+        <button type="button" class="btn btn-sm" data-step-goto="income">&larr; Income</button>
         <button type="button" class="btn btn-soft btn-sm" data-step-goto="summary">Next: Balance &amp; Submit &rarr;</button>
       </div>
     </div>
@@ -238,10 +286,10 @@
               <div class="form-row" style="background:var(--rose-soft);border:1px solid var(--rose-border);padding:.85rem;border-radius:10px">
                 <label style="display:flex;gap:.55rem;align-items:flex-start;cursor:pointer;margin:0">
                   <input type="checkbox" name="confirm" value="yes" style="width:auto;margin-top:3px">
-                  <span>I confirm that these figures are accurate and reconciled with parish cash/bank records. <strong>Once submitted, this return is locked and can only be reopened by the Chancery.</strong></span>
+                  <span>I confirm that these figures are accurate and reconciled with parish cash/bank records. Once submitted, the Chancery will review and approve this return.</span>
                 </label>
               </div>
-              <button class="btn btn-primary btn-block" type="submit" name="action" value="submit" data-loading-text="Submitting &amp; locking...">Submit &amp; Lock Return</button>
+              <button class="btn btn-primary btn-block" type="submit" name="action" value="submit" data-loading-text="Sending to Chancery...">Submit Return to Chancery</button>
             {% else %}
               <p class="muted small">Submission opens on <strong>{{ period.end_date|date:"j F Y" }}</strong> (the end of the quarter). You can save drafts until then.</p>
             {% endif %}
@@ -254,13 +302,13 @@
   </div>
 
   <div class="sticky-bar">
-    <div class="small">
-      Income: <strong>{{ CURRENCY }}<span id="bar-income">{{ sheet.summary.total_income|floatformat:2|intcomma }}</span></strong> &middot;
-      Expenditure: <strong>{{ CURRENCY }}<span id="bar-expense">{{ sheet.summary.total_expenditure|floatformat:2|intcomma }}</span></strong> &middot;
-      Cathedraticum: <strong>{{ CURRENCY }}<span id="bar-levy">{{ sheet.summary.levy_due|floatformat:2|intcomma }}</span></strong>
+    <div class="small" style="min-width:0">
+      <span class="hide-mobile">Income: </span><strong>{{ CURRENCY }}<span id="bar-income">{{ sheet.summary.total_income|floatformat:2|intcomma }}</span></strong> &middot;
+      <span class="hide-mobile">Exp: </span><strong>{{ CURRENCY }}<span id="bar-expense">{{ sheet.summary.total_expenditure|floatformat:2|intcomma }}</span></strong>
+      <span class="hide-mobile">&middot; Levy: <strong>{{ CURRENCY }}<span id="bar-levy">{{ sheet.summary.levy_due|floatformat:2|intcomma }}</span></strong></span>
     </div>
     <div>
-      <button class="btn btn-primary" type="submit" name="action" value="save" data-loading-text="Saving draft...">Save draft</button>
+      <button class="btn btn-primary btn-sm" type="submit" name="action" value="save" data-loading-text="Saving draft...">Save draft</button>
     </div>
   </div>
 </form>
@@ -268,4 +316,10 @@
 
 {% block scripts %}
 <script src="{% static 'js/return_form.js' %}"></script>
+{% endblock %}
+
+{% block mobile_nav %}
+  {% with nav_active="quarterly" active_period=period %}
+    {% include "portal/_mobile_nav.html" %}
+  {% endwith %}
 {% endblock %}

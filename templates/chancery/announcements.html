@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block page_kicker %}Chancery Communications{% endblock %}
+{% block page_title %}Announcements &amp; Smart Reminders{% endblock %}
+
+{% block content %}
+<div class="grid-layout-aside">
+  <div class="panel panel-accent">
+    <div class="panel-header"><h2>Broadcast Announcement or Reminder</h2></div>
+    <div class="panel-body">
+      <form method="post" action="{% url 'announcement_push' %}">
+        {% csrf_token %}
+        <div class="form-row">
+          <label for="id_audience">Target Audience</label>
+          <select id="id_audience" name="audience">
+            {% for code, label in audiences %}
+              <option value="{{ code }}">{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-row" id="deanery-field-wrap">
+          <label for="id_deanery">Deanery (if "Specific Deanery" selected)</label>
+          <select id="id_deanery" name="deanery_id">
+            <option value="">— select deanery —</option>
+            {% for d in deaneries %}
+              <option value="{{ d.pk }}">{{ d.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="id_title">Subject / Headline</label>
+          <input id="id_title" type="text" name="title" required placeholder="e.g. Reminder: Mission Sunday Collection This Sunday">
+        </div>
+        <div class="form-row">
+          <label for="id_body">Message</label>
+          <textarea id="id_body" name="body" rows="4" required placeholder="Write the announcement or reminder for parish priests..."></textarea>
+        </div>
+        <div class="form-row">
+          <label style="display:flex;gap:.5rem;align-items:center;cursor:pointer">
+            <input type="checkbox" name="send_email" checked style="width:auto">
+            <span>Deliver via Email AND In-Portal Notification Bell</span>
+          </label>
+        </div>
+        <button class="btn btn-primary btn-block" type="submit" data-loading-text="Broadcasting...">Send Broadcast Now</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="panel panel-accent">
+    <div class="panel-header"><h2>Recent Broadcasts</h2></div>
+    <div class="desktop-table-wrap table-scroll">
+      <table>
+        <thead><tr><th>Subject</th><th>Audience</th><th class="num">Sent</th><th>Date</th></tr></thead>
+        <tbody>
+          {% for a in announcements %}
+          <tr>
+            <td>
+              <strong>{{ a.title }}</strong>
+              <div class="small muted">{{ a.body|truncatechars:80 }}</div>
+            </td>
+            <td class="small">{{ a.get_audience_display }}{% if a.deanery %} ({{ a.deanery }}){% endif %}</td>
+            <td class="num">{{ a.sent_count }}</td>
+            <td class="small muted">{{ a.created_at|date:"j M Y H:i" }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="4" class="muted">No broadcasts sent yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="mobile-card-list">
+      {% for a in announcements %}
+      <div class="mobile-row-item">
+        <div class="mobile-row-main">
+          <div class="mobile-row-title">{{ a.title }}</div>
+          <div class="mobile-row-meta">{{ a.get_audience_display }}{% if a.deanery %} ({{ a.deanery }}){% endif %} &middot; {{ a.created_at|date:"j M Y H:i" }}</div>
+        </div>
+        <div class="mobile-row-right">
+          <span class="badge badge-plain">{{ a.sent_count }} sent</span>
+        </div>
+      </div>
+      {% empty %}
+      <div class="small muted">No broadcasts sent yet.</div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function() {
+  const aud = document.getElementById("id_audience");
+  const wrap = document.getElementById("deanery-field-wrap");
+  const sel = document.getElementById("id_deanery");
+  if (!aud || !wrap || !sel) return;
+  function sync() {
+    const isDeanery = aud.value === "deanery";
+    wrap.classList.toggle("field-muted", !isDeanery);
+    sel.disabled = !isDeanery;
+  }
+  aud.addEventListener("change", sync);
+  sync();
+})();
+</script>
+{% endblock %}

@@ -4,9 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{{ DIOCESE_NAME }} – Parish Returns{% endblock %}</title>
+  <script>
+    (function(){try{var t=localStorage.getItem("cai_theme");if(!t&&window.matchMedia&&window.matchMedia("(prefers-color-scheme:dark)").matches)t="dark";if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();
+  </script>
   <link rel="stylesheet" href="{% static 'css/portal.css' %}">
 </head>
-<body>
+<body class="{% if user.is_authenticated and not is_chancery %}has-mobile-nav{% endif %}">
 {% if messages %}
   <ul class="toast-stack no-print" aria-live="polite">
     {% for m in messages %}
@@ -44,6 +47,14 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 16l4-4 4 4 6-6"/></svg>
           <span>Annual Summary</span>
         </a>
+        <a href="{% url 'chancery_mandatory' %}" class="nav-item {% if 'mandatory' in url_name %}active{% endif %}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          <span>Mandatory Collections</span>
+        </a>
+        <a href="{% url 'chancery_announcements' %}" class="nav-item {% if 'announcement' in url_name %}active{% endif %}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          <span>Announcements</span>
+        </a>
 
         <div class="nav-section">Directory &amp; Access</div>
         <a href="{% url 'signup_list' %}" class="nav-item {% if url_name == 'signup_list' %}active{% endif %}">
@@ -69,9 +80,13 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
           <span>Reporting Periods</span>
         </a>
+        <a href="{% url 'chancery_pink_sheet' %}" class="nav-item {% if url_name == 'chancery_pink_sheet' %}active{% endif %}">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+          <span>Sheet Studio</span>
+        </a>
         <a href="{% url 'line_items' %}" class="nav-item {% if url_name == 'line_items' %}active{% endif %}">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
-          <span>Pink Sheet Lines</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+          <span>Line Settings</span>
         </a>
       {% else %}
         <div class="nav-section">My Portal</div>
@@ -118,12 +133,48 @@
       </div>
       <div class="topbar-actions">
         {% block topbar_actions %}{% endblock %}
+        <button type="button" class="icon-btn" data-theme-toggle aria-label="Toggle dark mode">
+          <svg data-icon-moon width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          <svg data-icon-sun width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+        </button>
+        {% if user.is_authenticated %}
+        <div class="bell-wrap">
+          <button type="button" class="icon-btn" data-bell-toggle aria-label="Notifications">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            {% if unread_notifications_count %}<span class="bell-count">{{ unread_notifications_count }}</span>{% endif %}
+          </button>
+          <div class="bell-dropdown" data-bell-menu>
+            <div class="panel-header" style="padding:.65rem .9rem">
+              <strong class="small">Notifications</strong>
+              {% if unread_notifications_count %}
+              <form method="post" action="{% url 'notifications_mark_read' %}">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <button type="submit" class="btn btn-sm" style="padding:2px 8px;font-size:11px">Mark read</button>
+              </form>
+              {% endif %}
+            </div>
+            <div style="max-height:280px;overflow-y:auto">
+              {% for n in recent_notifications %}
+                <div class="bell-item {% if not n.is_read %}unread{% endif %}">
+                  <div style="font-weight:600">{{ n.title }}</div>
+                  <div class="muted" style="font-size:11.5px;margin-top:2px">{{ n.body|truncatechars:120 }}</div>
+                  <div class="muted" style="font-size:11px;margin-top:3px">{{ n.created_at|date:"j M, H:i" }}</div>
+                </div>
+              {% empty %}
+                <div class="bell-item muted">No notifications yet.</div>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+        {% endif %}
       </div>
     </header>
 
     <main class="page-content">
       {% block content %}{% endblock %}
     </main>
+    {% block mobile_nav %}{% endblock %}
   </div>
 </div>
 {% endblock %}

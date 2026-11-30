@@ -25,6 +25,8 @@ def portal(request):
         "user_display_name": "",
         "user_initials": "CA",
         "user_role_label": "Chancery Admin" if chancery else "Parish Priest",
+        "unread_notifications_count": 0,
+        "recent_notifications": [],
     }
     if user.is_authenticated:
         priest = linked_priest(user)
@@ -34,6 +36,12 @@ def portal(request):
             display = user.get_full_name() or user.email or user.username
         ctx["user_display_name"] = display
         ctx["user_initials"] = _initials(display)
+
+        from returns.models import PortalNotification
+
+        qs = PortalNotification.objects.filter(user=user)
+        ctx["unread_notifications_count"] = qs.filter(is_read=False).count()
+        ctx["recent_notifications"] = list(qs[:6])
     if chancery:
         from .models import AccountProfile
 

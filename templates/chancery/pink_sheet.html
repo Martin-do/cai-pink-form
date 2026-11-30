@@ -1,0 +1,106 @@
+{% extends "base.html" %}
+{% block page_kicker %}Chancery Sheet Studio{% endblock %}
+{% block page_title %}Return Sheet Preview &amp; Structure{% endblock %}
+{% block topbar_actions %}
+  <a class="btn btn-soft btn-sm hide-mobile" href="{% url 'line_items' %}">Edit Levyable / Active Lines</a>
+  <a class="btn btn-primary btn-sm hide-mobile" href="{% url 'chancery_mandatory' %}">Manage Mandatory Dates</a>
+{% endblock %}
+
+{% block content %}
+<div class="show-mobile-only mobile-action-bar">
+  <a class="btn btn-soft btn-sm" style="flex:1" href="{% url 'line_items' %}">Line Settings</a>
+  <a class="btn btn-primary btn-sm" style="flex:1" href="{% url 'chancery_mandatory' %}">Mandatory Dates</a>
+</div>
+
+<div class="kpi-grid kpi-grid-mobile-2">
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Active Income Lines</span></div>
+    <div class="kpi-value">{{ income_lines|length }}</div>
+    <div class="kpi-sub">{{ levy_count }} levyable (25%)</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Mandatory Collections</span></div>
+    <div class="kpi-value">{{ mandatory_count }}</div>
+    <div class="kpi-sub">Remitted (not levied)</div>
+  </div>
+  <div class="kpi-card kpi-span-2">
+    <div class="kpi-top"><span class="kpi-label">Expenditure Lines</span></div>
+    <div class="kpi-value">{{ expense_lines|length }}</div>
+    <div class="kpi-sub">Available for parish logs &amp; custom mapping</div>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="panel panel-accent">
+    <div class="panel-header">
+      <h2>Income Register Structure</h2>
+      <div class="search-box" style="max-width:210px">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input type="text" placeholder="Filter income..." data-table-search="#pink-inc-table, #pink-inc-mobile">
+      </div>
+    </div>
+    <div class="desktop-table-wrap table-scroll">
+      <table id="pink-inc-table">
+        <thead><tr><th>Code</th><th>Group</th><th>Line Item</th><th>Levy</th></tr></thead>
+        <tbody>
+          {% for li in income_lines %}
+          <tr data-searchable="{{ li.code }} {{ li.group }} {{ li.label }}">
+            <td class="small muted">{{ li.code }}</td>
+            <td class="small">{{ li.group }}</td>
+            <td><strong>{{ li.label }}</strong></td>
+            <td>{% if li.is_levyable %}<span class="badge badge-levy badge-plain">25% Levyable</span>{% else %}<span class="small muted">Exempt</span>{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div id="pink-inc-mobile" class="mobile-card-list">
+      {% for li in income_lines %}
+      <div class="mobile-row-item" data-searchable="{{ li.code }} {{ li.group }} {{ li.label }}">
+        <div class="mobile-row-main">
+          <div class="mobile-row-title">{{ li.label }}</div>
+          <div class="mobile-row-meta">{{ li.code }} &middot; {{ li.group }}</div>
+        </div>
+        <div class="mobile-row-right">
+          {% if li.is_levyable %}<span class="badge badge-levy badge-plain">25% Levy</span>{% else %}<span class="small muted">Exempt</span>{% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="panel panel-accent">
+    <div class="panel-header">
+      <h2>Expenditure Register Structure</h2>
+      <div class="search-box" style="max-width:210px">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input type="text" placeholder="Filter expenses..." data-table-search="#pink-exp-table, #pink-exp-mobile">
+      </div>
+    </div>
+    <div class="desktop-table-wrap table-scroll">
+      <table id="pink-exp-table">
+        <thead><tr><th>Code</th><th>Group</th><th>Heading</th></tr></thead>
+        <tbody>
+          {% for li in expense_lines %}
+          <tr data-searchable="{{ li.code }} {{ li.group }} {{ li.label }}">
+            <td class="small muted">{{ li.code }}</td>
+            <td class="small">{{ li.group }}</td>
+            <td><strong>{{ li.label }}</strong></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div id="pink-exp-mobile" class="mobile-card-list">
+      {% for li in expense_lines %}
+      <div class="mobile-row-item" data-searchable="{{ li.code }} {{ li.group }} {{ li.label }}">
+        <div class="mobile-row-main">
+          <div class="mobile-row-title">{{ li.label }}</div>
+          <div class="mobile-row-meta">{{ li.code }} &middot; {{ li.group }}</div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

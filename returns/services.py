@@ -2,14 +2,20 @@
 from collections import OrderedDict
 from decimal import Decimal, InvalidOperation
 
+from django.conf import settings
+from django.core.mail import send_mail
 from django.db import transaction
 from django.utils import timezone
+
+from directory.models import Assignment
 
 from .models import (
     AuditLog,
     ExpenseEntry,
     IncomeEntry,
     LineItem,
+    ParishLogEntry,
+    PortalNotification,
     QuarterlyReturn,
     ReportingPeriod,
 )
@@ -81,8 +87,16 @@ def build_sheet(ret):
             col_totals[k] += q[k]
         if li.is_levyable:
             levyable += total
+        if li.code in ("I02", "I04", "I06", "I08", "I10", "I11"):
+            location_scope = "central"
+        elif li.code in ("I03", "I05", "I07", "I09", "I12"):
+            location_scope = "outstation"
+        elif li.code == "I13":
+            location_scope = "other"
+        else:
+            location_scope = "all"
         income_groups.setdefault(li.group, []).append(
-            {"line": li, "months": months, "quarter": q, "total": total, "notes": notes}
+            {"line": li, "months": months, "quarter": q, "total": total, "notes": notes, "location_scope": location_scope}
         )
 
     expense_groups = OrderedDict()
@@ -273,6 +287,14 @@ def submit_return(ret, user):
     log(ret, user, "resubmitted" if was_unlocked else "submitted",
         f"Income ₦{ret.total_income:,.2f}; Expenditure ₦{ret.total_expenditure:,.2f}; "
         f"Levy due ₦{ret.levy_due:,.2f}")
+    notify_parish_priests(
+        ret.parish,
+        f"{ret.period} Return Received by Chancery",
+        f"Your {ret.period.label} return has been received by the Chancery Finance Office and is awaiting review.",
+        kind=PortalNotification.KIND_STATUS,
+        link=f"/returns/{ret.pk}/",
+        send_email=False,
+    )
     _refresh_next_quarter(ret, user)
     return ret
 
@@ -300,6 +322,14 @@ def unlock_return(ret, user, reason):
     ret.accepted_at = None
     ret.save()
     log(ret, user, "unlocked", reason.strip())
+    notify_parish_priests(
+        ret.parish,
+        f"{ret.period} Return Returned for Revision",
+        f"Chancery returned {ret.period.label} for correction: {reason.strip()}",
+        kind=PortalNotification.KIND_STATUS,
+        link=f"/parishes/{ret.parish_id}/returns/{ret.period_id}/edit/",
+        send_email=True,
+    )
     return ret
 
 
@@ -313,6 +343,14 @@ def accept_return(ret, user, note=""):
     ret.accepted_at = timezone.now()
     ret.save()
     log(ret, user, "accepted", note)
+    notify_parish_priests(
+        ret.parish,
+        f"{ret.period} Return Approved & Locked",
+        f"Chancery has approved and finalized your {ret.period.label} return.",
+        kind=PortalNotification.KIND_STATUS,
+        link=f"/returns/{ret.pk}/",
+        send_email=True,
+    )
     return ret
 
 
@@ -341,3 +379,207 @@ def set_waiver(ret, user, waiver_type, value, reason):
 def period_for_today():
     """Return the open period whose quarter most recently ended (or current)."""
     return ReportingPeriod.objects.filter(is_open=True).order_by("-year", "-quarter").first()
+
+
+# --------------------------------------------------------------------------
+# Mobile Quick Logger: Clean Location-Free Categories & Auto-Collation
+# --------------------------------------------------------------------------
+LOGICAL_COLLECTION_CATEGORIES = [
+    ("cc", "Church Collection (C.C.)", {"central": "I02", "outstation": "I03", "other": "I02"}),
+    ("yc", "Youth Collection (Y.C.)", {"central": "I04", "outstation": "I05", "other": "I04"}),
+    ("thanksgiving", "Thanksgiving", {"central": "I06", "outstation": "I07", "other": "I06"}),
+    ("tithes", "Tithes", {"central": "I08", "outstation": "I09", "other": "I08"}),
+    ("harvest_adults", "Harvest: Adults", {"central": "I10", "outstation": "I12", "other": "I10"}),
+    ("harvest_children", "Harvest: Children", {"central": "I11", "outstation": "I11", "other": "I11"}),
+    ("harvest_inst", "Harvest: Institutions", {"central": "I13", "outstation": "I13", "other": "I13"}),
+    ("stole_baptism", "Stole Fees: Baptisms", {"central": "I15", "outstation": "I15", "other": "I15"}),
+    ("stole_confirm", "Stole Fees: Confirmations", {"central": "I16", "outstation": "I16", "other": "I16"}),
+    ("stole_fhc", "Stole Fees: First Holy Communion", {"central": "I17", "outstation": "I17", "other": "I17"}),
+    ("stole_marriage", "Stole Fees: Marriages", {"central": "I18", "outstation": "I18", "other": "I18"}),
+    ("stole_funeral", "Stole Fees: Funerals", {"central": "I19", "outstation": "I19", "other": "I19"}),
+    ("renewal", "Renewal of Forms", {"central": "I20", "outstation": "I20", "other": "I20"}),
+    ("proj_bookshop", "Parish Projects: Bookshop", {"central": "I27", "outstation": "I27", "other": "I27"}),
+    ("proj_ind", "Parish Projects: Independent", {"central": "I28", "outstation": "I28", "other": "I28"}),
+    ("proj_bulletin", "Parish Projects: Bulletin", {"central": "I29", "outstation": "I29", "other": "I29"}),
+    ("proj_farm", "Parish Projects: Poultry / Farm", {"central": "I30", "outstation": "I30", "other": "I30"}),
+    ("proj_hall", "Parish Projects: Hall", {"central": "I31", "outstation": "I31", "other": "I31"}),
+    ("proj_school", "Parish Projects: School", {"central": "I32", "outstation": "I32", "other": "I32"}),
+    ("proj_other", "Parish Projects: Other", {"central": "I33", "outstation": "I33", "other": "I33"}),
+    ("donations", "Donations", {"central": "I34", "outstation": "I34", "other": "I34"}),
+    ("other_inc", "Other Income", {"central": "I35", "outstation": "I35", "other": "I35"}),
+    ("org_cwo", "Organisations: C.W.O.", {"central": "I36", "outstation": "I36", "other": "I36"}),
+    ("org_pc", "Organisations: Parish Council", {"central": "I37", "outstation": "I37", "other": "I37"}),
+    ("org_youth", "Organisations: Youth", {"central": "I38", "outstation": "I38", "other": "I38"}),
+    ("org_other", "Organisations: Other", {"central": "I39", "outstation": "I39", "other": "I39"}),
+    ("transit", "Transit / Other Receipts", {"central": "I40", "outstation": "I40", "other": "I40"}),
+]
+_COLLECTION_MAP = {key: codes for key, _, codes in LOGICAL_COLLECTION_CATEGORIES}
+
+
+def resolve_collection_line(category_key, location):
+    """Map a location-free logical category + location to the exact Pink Sheet LineItem."""
+    codes = _COLLECTION_MAP.get(category_key)
+    if not codes:
+        return None
+    code = codes.get(location) or codes.get("central")
+    return LineItem.objects.filter(code=code).first()
+
+
+def quarter_month_for_date(period, entry_date):
+    """Map a calendar date into month slot 1, 2, or 3 of the given ReportingPeriod."""
+    months = period.month_numbers
+    if entry_date.year == period.year and entry_date.month in months:
+        return months.index(entry_date.month) + 1
+    if (entry_date.year, entry_date.month) < (period.year, months[0]):
+        return 1
+    return 3
+
+
+@transaction.atomic
+def sync_logs_to_return(parish, period, user, affected_keys=None):
+    """Aggregate ParishLogEntry rows into the draft QuarterlyReturn's Income/Expense entries."""
+    ret = get_or_start_return(parish, period, user)
+    if not ret.is_editable:
+        return ret
+
+    logs = list(
+        ParishLogEntry.objects.filter(parish=parish, period=period)
+        .select_related("line_item", "custom_expense")
+    )
+    grouped = {}
+    for entry in logs:
+        qm = quarter_month_for_date(period, entry.entry_date)
+        grouped.setdefault((entry.line_item_id, qm), []).append(entry)
+
+    keys_to_sync = set(grouped.keys())
+    if affected_keys:
+        keys_to_sync.update(affected_keys)
+
+    lines = LineItem.objects.in_bulk([k[0] for k in keys_to_sync])
+    for line_id, qm in keys_to_sync:
+        li = lines.get(line_id)
+        if not li:
+            continue
+        bucket = grouped.get((line_id, qm), [])
+        if li.kind == LineItem.KIND_INCOME:
+            if not bucket:
+                IncomeEntry.objects.filter(ret=ret, line=li, month=qm).delete()
+                continue
+            c = o = x = ZERO
+            masses = 0
+            notes = []
+            for e in bucket:
+                if e.location == ParishLogEntry.LOC_OUTSTATION:
+                    o += e.amount
+                elif e.location == ParishLogEntry.LOC_OTHER:
+                    x += e.amount
+                else:
+                    c += e.amount
+                if e.mass_count:
+                    masses += e.mass_count
+                if e.note:
+                    notes.append(e.note)
+            note_parts = ([f"{masses} Masses"] if masses else []) + notes
+            obj, _ = IncomeEntry.objects.get_or_create(ret=ret, line=li, month=qm)
+            obj.central, obj.outstation, obj.other = c, o, x
+            obj.note = "; ".join(note_parts)[:255]
+            obj.save()
+        else:
+            if not bucket:
+                ExpenseEntry.objects.filter(ret=ret, line=li, month=qm).delete()
+                continue
+            amt = sum((e.amount for e in bucket), ZERO)
+            notes = []
+            for e in bucket:
+                prefix = f"{e.custom_expense.name}: " if e.custom_expense else ""
+                if prefix or e.note:
+                    notes.append(f"{prefix}{e.note}".strip(": "))
+            obj, _ = ExpenseEntry.objects.get_or_create(ret=ret, line=li, month=qm)
+            obj.amount = amt
+            obj.note = "; ".join(notes)[:255]
+            obj.save()
+
+    refresh_totals(ret)
+    return ret
+
+
+def build_log_rollups(parish, period):
+    """Weekly, monthly, and quarterly auto-collated summaries from ParishLogEntry."""
+    import datetime as dt
+
+    logs = list(
+        ParishLogEntry.objects.filter(parish=parish, period=period)
+        .select_related("line_item", "custom_expense")
+        .order_by("-entry_date", "-created_at")
+    )
+    weekly = OrderedDict()
+    monthly = OrderedDict((m, {"name": name, "income": ZERO, "expense": ZERO, "count": 0})
+                          for m, name in zip((1, 2, 3), period.month_names))
+    quarterly = OrderedDict()
+
+    for e in logs:
+        is_exp = e.line_item.kind == LineItem.KIND_EXPENSE
+        # Week bucket starting Sunday (or Monday-Sunday)
+        days_since_sun = (e.entry_date.weekday() + 1) % 7
+        week_start = e.entry_date - dt.timedelta(days=days_since_sun)
+        wk = weekly.setdefault(week_start, {"start": week_start, "income": ZERO, "expense": ZERO, "count": 0})
+        wk["count"] += 1
+        if is_exp:
+            wk["expense"] += e.amount
+        else:
+            wk["income"] += e.amount
+
+        qm = quarter_month_for_date(period, e.entry_date)
+        monthly[qm]["count"] += 1
+        if is_exp:
+            monthly[qm]["expense"] += e.amount
+        else:
+            monthly[qm]["income"] += e.amount
+
+        qrow = quarterly.setdefault(
+            e.line_item_id,
+            {"line": e.line_item, "tab": e.get_tab_display(), "total": ZERO, "count": 0},
+        )
+        qrow["total"] += e.amount
+        qrow["count"] += 1
+
+    return {
+        "logs": logs,
+        "weekly": list(weekly.values()),
+        "monthly": list(monthly.values()),
+        "quarterly": list(quarterly.values()),
+        "total_income": sum((m["income"] for m in monthly.values()), ZERO),
+        "total_expense": sum((m["expense"] for m in monthly.values()), ZERO),
+    }
+
+
+def notify_parish_priests(parish, title, body, kind=PortalNotification.KIND_ANNOUNCEMENT,
+                          link="", send_email=True):
+    """Create in-portal notifications for active assigned priests and optionally email them."""
+    assignments = parish.assignments.filter(Assignment.active_q()).select_related("priest__user")
+    emails = set()
+    created = 0
+    seen_users = set()
+    for a in assignments:
+        u = a.priest.user
+        if u and u.is_active and u.id not in seen_users:
+            seen_users.add(u.id)
+            PortalNotification.objects.create(
+                user=u, parish=parish, kind=kind, title=title[:180], body=body, link=link[:255]
+            )
+            created += 1
+            if u.email:
+                emails.add(u.email)
+        elif a.priest.email:
+            emails.add(a.priest.email)
+    if parish.email:
+        emails.add(parish.email)
+    if send_email and emails:
+        send_mail(
+            subject=f"[{settings.DIOCESE_NAME}] {title}",
+            message=f"{body}\n\nOpen portal: {settings.SITE_URL}{link}",
+            from_email=None,
+            recipient_list=sorted(emails),
+            fail_silently=True,
+        )
+    return created

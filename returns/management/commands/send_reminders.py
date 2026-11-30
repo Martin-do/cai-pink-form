@@ -80,6 +80,26 @@ class Command(BaseCommand):
                 )
                 sent += 1
 
+        # Also send reminders for published Mandatory Collection schedules
+        from returns import services as return_services
+        from returns.models import MandatoryCollectionSchedule, PortalNotification
+
+        for sched in MandatoryCollectionSchedule.objects.filter(
+            is_published=True, year=today.year
+        ).select_related("line_item"):
+            days_until = (sched.scheduled_date - today).days
+            if days_until == sched.reminder_days_before or (force and 0 <= days_until <= 14):
+                for parish in Parish.objects.filter(active=True, submits_returns=True):
+                    return_services.notify_parish_priests(
+                        parish,
+                        f"Upcoming Mandatory Collection: {sched.line_item.label}",
+                        f"Reminder: {sched.line_item.label} is scheduled for {sched.scheduled_date:%A, %d %B %Y}. "
+                        f"Please log it under the Mandatory tab in the portal.",
+                        kind=PortalNotification.KIND_REMINDER,
+                        link=f"/portal/parish/{parish.pk}/log/?tab=mandatory",
+                        send_email=True,
+                    )
+
         # Weekly digest to chancery staff (Mondays) or when forced
         if digest and not no_digest and (today.weekday() == 0 or force):
             staff = list(get_user_model().objects.filter(is_staff=True, is_active=True)

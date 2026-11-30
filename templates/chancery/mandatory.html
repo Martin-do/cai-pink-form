@@ -1,0 +1,269 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block page_kicker %}Chancery Module{% endblock %}
+{% block page_title %}Mandatory Collections ({{ year }}){% endblock %}
+{% block topbar_actions %}
+  <a class="btn btn-sm hide-mobile" href="{% url 'mandatory_template' %}">Download CSV Template</a>
+  <form method="post" action="{% url 'mandatory_push' %}" style="display:inline" class="hide-mobile">
+    {% csrf_token %}
+    <input type="hidden" name="year" value="{{ year }}">
+    <button class="btn btn-primary btn-sm" type="submit" data-loading-text="Pushing to parishes...">Push Schedule to Parishes</button>
+  </form>
+{% endblock %}
+
+{% block content %}
+<div class="show-mobile-only mobile-action-bar">
+  <a class="btn btn-sm" style="flex:1" href="{% url 'mandatory_template' %}">CSV Template</a>
+  <form method="post" action="{% url 'mandatory_push' %}" style="flex:1;display:flex">
+    {% csrf_token %}
+    <input type="hidden" name="year" value="{{ year }}">
+    <button class="btn btn-primary btn-sm" style="width:100%" type="submit" data-loading-text="Pushing...">Push Schedule</button>
+  </form>
+</div>
+
+<div class="filter-bar" style="padding:.7rem 1rem">
+  <div class="filter-field" style="max-width:200px">
+    <label for="id_mc_year">Calendar Year</label>
+    <select id="id_mc_year" onchange="location.href='?year='+this.value+'&status={{ status_filter }}'">
+      {% for y in years %}
+        <option value="{{ y }}" {% if y == year %}selected{% endif %}>{{ y }} Calendar</option>
+      {% endfor %}
+    </select>
+  </div>
+</div>
+
+<div class="kpi-grid kpi-grid-mobile-2">
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Scheduled ({{ year }})</span></div>
+    <div class="kpi-value">{{ schedules|length }}</div>
+    <div class="kpi-sub">{{ mandatory_lines|length }} mandatory lines active</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Total Submitted (YTD)</span></div>
+    <div class="kpi-value">{{ CURRENCY }}{{ total_submitted_ytd|floatformat:0|intcomma }}</div>
+    <div class="kpi-sub">Reported on filed parish returns</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Parishes Reporting</span></div>
+    <div class="kpi-value">{{ reported_count }} / {{ total_parishes }}</div>
+    <div class="kpi-sub">Submitted mandatory lines in {{ year }}</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Not Yet Submitted</span></div>
+    <div class="kpi-value">{{ pending_count }}</div>
+    <div class="kpi-sub">Parishes pending submission</div>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="panel panel-accent">
+    <div class="panel-header"><h2>Add / Date Mandatory Collection in Portal</h2></div>
+    <div class="panel-body">
+      <form method="post" action="{% url 'mandatory_schedule_save' %}">
+        {% csrf_token %}
+        <input type="hidden" name="year" value="{{ year }}">
+        <div class="form-row">
+          <label>Select Existing Mandatory Collection</label>
+          <select name="line_item_id">
+            <option value="">— or enter a new collection below —</option>
+            {% for li in mandatory_lines %}
+              <option value="{{ li.pk }}">{{ li.label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-row">
+          <label>Or Create New Mandatory Collection</label>
+          <input type="text" name="custom_name" placeholder="Optional new collection name...">
+        </div>
+        <div class="form-grid-2">
+          <div class="form-row">
+            <label>Scheduled Date</label>
+            <input type="date" name="scheduled_date" value="{{ today|date:'Y-m-d' }}" required>
+          </div>
+          <div class="form-row">
+            <label>Auto-Remind (Days)</label>
+            <input type="number" name="reminder_days_before" value="5" min="0" max="30">
+          </div>
+        </div>
+        <div class="form-row">
+          <label>Note (optional)</label>
+          <input type="text" name="note" placeholder="Directive or details for parishes">
+        </div>
+        <button class="btn btn-primary btn-block" type="submit" data-loading-text="Saving schedule...">Save Date to {{ year }} Calendar</button>
+      </form>
+
+      <hr style="border:none;border-top:1px solid var(--border-soft);margin:1.2rem 0">
+      <h3 style="margin-bottom:.4rem">Import Annual Calendar (CSV / Excel)</h3>
+      <p class="small muted" style="margin:0 0 .7rem">Columns: <code>collection_name</code>, <code>scheduled_date</code> (YYYY-MM-DD), <code>reminder_days_before</code>, <code>note</code>.</p>
+      <form method="post" action="{% url 'mandatory_import' %}" enctype="multipart/form-data" class="inline-form">
+        {% csrf_token %}
+        <input type="hidden" name="year" value="{{ year }}">
+        <input type="file" name="calendar_file" accept=".csv,.xlsx" required style="flex:1 1 200px">
+        <button class="btn btn-soft btn-sm" type="submit" data-loading-text="Importing...">Import File</button>
+      </form>
+    </div>
+  </div>
+
+  <div>
+    <div class="panel panel-accent">
+      <div class="panel-header"><h2>Total Submitted per Collection ({{ year }})</h2></div>
+      <div class="panel-body">
+        <canvas id="mandatory-bar-chart" style="width:100%" height="200"></canvas>
+      </div>
+    </div>
+
+    <div class="panel panel-accent">
+      <div class="panel-header"><h2>{{ year }} Dated Calendar</h2></div>
+      <div class="desktop-table-wrap table-scroll" style="max-height:260px">
+        <table>
+          <thead><tr><th>Collection</th><th>Date</th><th>Remind</th><th>Published</th></tr></thead>
+          <tbody>
+            {% for s in schedules %}
+            <tr>
+              <td><strong>{{ s.line_item.label }}</strong></td>
+              <td class="small">{{ s.scheduled_date|date:"j M Y" }}</td>
+              <td class="small">{{ s.reminder_days_before }}d before</td>
+              <td>{% if s.is_published %}<span class="badge badge-submitted">Pushed</span>{% else %}<span class="badge badge-draft">Draft</span>{% endif %}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="4" class="muted">No dates scheduled for {{ year }} yet. Add one on the left or import a CSV/Excel file.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div class="mobile-card-list">
+        {% for s in schedules %}
+        <div class="mobile-row-item">
+          <div class="mobile-row-main">
+            <div class="mobile-row-title">{{ s.line_item.label }}</div>
+            <div class="mobile-row-meta">{{ s.scheduled_date|date:"j M Y" }} &middot; {{ s.reminder_days_before }}d remind</div>
+          </div>
+          <div class="mobile-row-right">
+            {% if s.is_published %}<span class="badge badge-submitted">Pushed</span>{% else %}<span class="badge badge-draft">Draft</span>{% endif %}
+          </div>
+        </div>
+        {% empty %}
+        <div class="small muted">No dates scheduled for {{ year }} yet.</div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="panel panel-accent">
+  <div class="panel-header">
+    <div>
+      <h2>Parish Submission Tracking</h2>
+      <div class="small muted">Tracks submitted parish returns for {{ year }} Mandatory Collections</div>
+    </div>
+    <div style="display:flex;gap:.4rem">
+      <a class="btn btn-sm {% if status_filter == 'all' %}btn-primary{% endif %}" href="?year={{ year }}&status=all">All</a>
+      <a class="btn btn-sm {% if status_filter == 'pending' %}btn-primary{% endif %}" href="?year={{ year }}&status=pending">Not Yet Submitted</a>
+    </div>
+  </div>
+  <div class="desktop-table-wrap table-scroll">
+    <table>
+      <thead><tr><th>Parish</th><th>Deanery</th><th class="num">Total Submitted ({{ CURRENCY }})</th><th>Status</th></tr></thead>
+      <tbody>
+        {% for row in parish_rows %}
+        <tr>
+          <td><a href="{% url 'parish_detail' row.parish.pk %}"><strong>{{ row.parish.name }}</strong></a></td>
+          <td class="small muted">{{ row.parish.deanery }}</td>
+          <td class="num">{% if row.submitted_total is not None %}{{ row.submitted_total|floatformat:2|intcomma }}{% else %}—{% endif %}</td>
+          <td>
+            {% if row.has_submitted %}
+              <span class="badge badge-submitted">Submitted</span>
+            {% else %}
+              <span class="badge badge-unlocked">Not Yet Submitted</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="4" class="muted">No parishes match this filter.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="mobile-card-list">
+    {% for row in parish_rows %}
+    <div class="mobile-row-item">
+      <div class="mobile-row-main">
+        <div class="mobile-row-title"><a href="{% url 'parish_detail' row.parish.pk %}">{{ row.parish.name }}</a></div>
+        <div class="mobile-row-meta">{{ row.parish.deanery }}</div>
+      </div>
+      <div class="mobile-row-right" style="flex-direction:column;align-items:flex-end;gap:3px">
+        {% if row.submitted_total is not None %}<strong>{{ CURRENCY }}{{ row.submitted_total|floatformat:2|intcomma }}</strong>{% endif %}
+        {% if row.has_submitted %}
+          <span class="badge badge-submitted">Submitted</span>
+        {% else %}
+          <span class="badge badge-unlocked">Pending</span>
+        {% endif %}
+      </div>
+    </div>
+    {% empty %}
+    <div class="small muted">No parishes match this filter.</div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function() {
+  const data = {{ chart_json|safe }};
+  function draw() {
+    const c = document.getElementById("mandatory-bar-chart");
+    if (!c) return;
+    const ctx = c.getContext("2d");
+    const dpr = window.devicePixelRatio || 1;
+    const w = c.clientWidth || 440, h = 200;
+    c.width = w * dpr; c.height = h * dpr;
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, w, h);
+
+    const cs = getComputedStyle(document.documentElement);
+    const ink = cs.getPropertyValue("--ink").trim() || "#0f172a";
+    const muted = cs.getPropertyValue("--muted").trim() || "#64748b";
+    const bar = cs.getPropertyValue("--rose-700").trim() || "#9f1239";
+
+    if (!data.length) {
+      ctx.fillStyle = muted;
+      ctx.font = "500 12px Inter, sans-serif";
+      ctx.fillText("Submitted totals will appear here once returns are filed.", 12, 40);
+      return;
+    }
+    const maxRaw = Math.max(...data.map(d => d.raw), 1);
+    const labelW = w < 340 ? 96 : 118;
+    const valW = 72;
+    const barMax = Math.max(50, w - labelW - valW);
+    data.slice(0, 6).forEach((d, i) => {
+      const y = 12 + i * 30;
+      const lbl = d.name.length > (w < 340 ? 12 : 15) ? d.name.slice(0, w < 340 ? 11 : 14) + "…" : d.name;
+      ctx.fillStyle = ink;
+      ctx.font = "600 11px Inter, sans-serif";
+      ctx.fillText(lbl, 4, y + 13);
+
+      const bw = Math.max(6, (d.raw / maxRaw) * barMax);
+      const r = 4;
+      ctx.fillStyle = bar;
+      ctx.beginPath();
+      ctx.moveTo(labelW, y + 3);
+      ctx.lineTo(labelW + bw - r, y + 3);
+      ctx.quadraticCurveTo(labelW + bw, y + 3, labelW + bw, y + 3 + r);
+      ctx.lineTo(labelW + bw, y + 15 - r);
+      ctx.quadraticCurveTo(labelW + bw, y + 15, labelW + bw - r, y + 15);
+      ctx.lineTo(labelW, y + 15);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = muted;
+      ctx.font = "500 11px Inter, sans-serif";
+      ctx.fillText("₦" + Number(d.raw).toLocaleString("en-NG"), labelW + bw + 6, y + 13);
+    });
+  }
+  draw();
+  window.addEventListener("themechange", draw);
+  window.addEventListener("resize", draw);
+})();
+</script>
+{% endblock %}

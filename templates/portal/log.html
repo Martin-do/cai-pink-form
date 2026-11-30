@@ -1,0 +1,263 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block page_kicker %}{{ parish.deanery }}{% endblock %}
+{% block page_title %}Quick Log &middot; {{ parish.name }}{% endblock %}
+{% block topbar_actions %}
+  <a class="btn btn-soft btn-sm hide-mobile" href="{% url 'parish_reports' parish.pk %}">Reports</a>
+  <a class="btn btn-sm hide-mobile" href="{% url 'my_dashboard' %}">Back</a>
+{% endblock %}
+
+{% block content %}
+<div class="log-tabs-bar" role="tablist">
+  <a class="log-tab-btn {% if tab == 'collections' %}active{% endif %}" href="?tab=collections{% if period %}&period={{ period.pk }}{% endif %}">
+    Collections
+  </a>
+  <a class="log-tab-btn {% if tab == 'expenses' %}active{% endif %}" href="?tab=expenses{% if period %}&period={{ period.pk }}{% endif %}">
+    Expenses
+  </a>
+  <a class="log-tab-btn {% if tab == 'mandatory' %}active{% endif %}" href="?tab=mandatory{% if period %}&period={{ period.pk }}{% endif %}">
+    Mandatory
+  </a>
+  <a class="log-tab-btn {% if tab == 'stipends' %}active{% endif %}" href="?tab=stipends{% if period %}&period={{ period.pk }}{% endif %}">
+    Stipends
+  </a>
+</div>
+
+<div class="grid-layout-aside">
+  <div class="panel panel-accent">
+    <div class="panel-header">
+      <h2>
+        {% if tab == "collections" %}Log Parish Collection
+        {% elif tab == "expenses" %}Log Weekday / Parish Expense
+        {% elif tab == "mandatory" %}Log Mandatory Collection
+        {% else %}Log Mass Stipends{% endif %}
+      </h2>
+      {% if period %}<span class="badge badge-plain">{{ period.label }}</span>{% endif %}
+    </div>
+    <div class="panel-body">
+      {% if ret and not ret.is_editable %}
+        <div class="panel" style="background:var(--amber-soft);padding:.85rem 1rem;margin-bottom:1rem">
+          <strong>Status: {{ ret.get_status_display }}.</strong> Logging is paused while the Chancery reviews this quarter.
+        </div>
+      {% endif %}
+
+      <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="tab" value="{{ tab }}">
+        {% if period %}<input type="hidden" name="period_id" value="{{ period.pk }}">{% endif %}
+
+        {% if tab == "collections" %}
+          <div class="form-row">
+            <label for="id_collection_key">Collection Category</label>
+            <select id="id_collection_key" name="collection_key" required>
+              {% for key, label, _ in collection_categories %}
+                <option value="{{ key }}">{{ label }}</option>
+              {% endfor %}
+            </select>
+            <div class="chip-row">
+              <button type="button" class="chip-btn" data-chip-target="#id_collection_key" data-chip-value="cc">C.C.</button>
+              <button type="button" class="chip-btn" data-chip-target="#id_collection_key" data-chip-value="thanksgiving">Thanksgiving</button>
+              <button type="button" class="chip-btn" data-chip-target="#id_collection_key" data-chip-value="tithes">Tithes</button>
+              <button type="button" class="chip-btn" data-chip-target="#id_collection_key" data-chip-value="harvest_adults">Harvest</button>
+            </div>
+          </div>
+        {% elif tab == "expenses" %}
+          <div class="form-row">
+            <div class="flex-between" style="margin-bottom:.3rem">
+              <label for="id_expense_target" style="margin:0">Expense Category</label>
+              <button type="button" class="btn btn-soft btn-sm" style="padding:3px 9px;font-size:11.5px"
+                      data-modal-open="#custom-expense-modal">
+                + Add Custom Expense
+              </button>
+            </div>
+            <select id="id_expense_target" name="expense_target" required>
+              {% if custom_expenses %}
+                <optgroup label="Your Custom Parish Expenses">
+                  {% for ce in custom_expenses %}
+                    <option value="custom:{{ ce.pk }}">{{ ce.name }} &rarr; ({{ ce.mapped_line.label }})</option>
+                  {% endfor %}
+                </optgroup>
+              {% endif %}
+              <optgroup label="Standard Sheet Categories">
+                {% for li in expense_lines %}
+                  <option value="line:{{ li.pk }}">{{ li.group }}: {{ li.label }}</option>
+                {% endfor %}
+              </optgroup>
+            </select>
+            <div class="chip-row">
+              {% for li in expense_lines|slice:":4" %}
+                <button type="button" class="chip-btn" data-chip-target="#id_expense_target" data-chip-value="line:{{ li.pk }}">{{ li.label|truncatechars:18 }}</button>
+              {% endfor %}
+            </div>
+          </div>
+        {% elif tab == "mandatory" %}
+          <div class="form-row">
+            <label for="id_mandatory_line">Mandatory Collection</label>
+            <select id="id_mandatory_line" name="mandatory_line_id" required>
+              {% if mandatory_schedules %}
+                <optgroup label="Scheduled for {{ period.year|default:today.year }}">
+                  {% for s in mandatory_schedules %}
+                    <option value="{{ s.line_item_id }}" {% if preset_line == s.line_item_id|stringformat:"s" %}selected{% endif %}>
+                      {{ s.line_item.label }} ({{ s.scheduled_date|date:"j M Y" }})
+                    </option>
+                  {% endfor %}
+                </optgroup>
+              {% endif %}
+              {% if extra_mandatory %}
+                <optgroup label="All Mandatory Collections">
+                  {% for li in extra_mandatory %}
+                    <option value="{{ li.pk }}" {% if preset_line == li.pk|stringformat:"s" %}selected{% endif %}>{{ li.label }}</option>
+                  {% endfor %}
+                </optgroup>
+              {% endif %}
+            </select>
+          </div>
+        {% endif %}
+
+        {% if tab == "expenses" %}
+          <div class="form-row">
+            <label for="id_entry_date">Date</label>
+            <input id="id_entry_date" type="date" name="entry_date" value="{{ today|date:'Y-m-d' }}" required>
+          </div>
+        {% else %}
+          <div class="form-grid-2">
+            <div class="form-row">
+              <label for="id_entry_date">Date</label>
+              <input id="id_entry_date" type="date" name="entry_date" value="{{ today|date:'Y-m-d' }}" required>
+            </div>
+            {% if tab == "collections" or tab == "mandatory" %}
+            <div class="form-row">
+              <label for="id_location">Location</label>
+              <select id="id_location" name="location">
+                <option value="central">Central</option>
+                <option value="outstation">Outstation</option>
+                <option value="other">Other / Institution</option>
+              </select>
+            </div>
+            {% elif tab == "stipends" %}
+            <div class="form-row">
+              <label for="id_mass_count">Number of Masses</label>
+              <input id="id_mass_count" type="number" min="1" name="mass_count" value="1">
+            </div>
+            {% endif %}
+          </div>
+        {% endif %}
+
+        <div class="form-row">
+          <label for="id_amount">Amount ({{ CURRENCY }})</label>
+          <input id="id_amount" class="amount-input-lg" type="text" inputmode="decimal" name="amount" data-auto-comma required
+                 placeholder="e.g. 185,000">
+        </div>
+
+        <div class="form-row">
+          <label for="id_note">
+            {% if tab == "stipends" %}Mass Intentions / Details{% elif tab == "expenses" %}Payee / Voucher Reference{% else %}Note / Reference (optional){% endif %}
+          </label>
+          <input id="id_note" type="text" name="note" placeholder="Optional details...">
+        </div>
+
+        <button class="btn btn-primary btn-block" type="submit" data-loading-text="Saving...">
+          Save Log
+        </button>
+      </form>
+    </div>
+  </div>
+
+  {% if tab == "expenses" %}
+  <div id="custom-expense-modal" class="portal-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="custom-expense-title">
+    <div class="portal-modal">
+      <div class="portal-modal-header">
+        <div>
+          <h3 id="custom-expense-title">Add Custom Parish Expense</h3>
+          <div class="small muted">Map this expense to a standard quarterly sheet heading.</div>
+        </div>
+        <button type="button" class="modal-close-btn" data-modal-close aria-label="Close modal">&times;</button>
+      </div>
+      <form method="post" action="{% url 'parish_custom_expense_create' parish.pk %}">
+        {% csrf_token %}
+        {% if period %}<input type="hidden" name="period_id" value="{{ period.pk }}">{% endif %}
+        <div class="portal-modal-body">
+          <div class="form-row">
+            <label for="id_custom_exp_name">Custom Expense Name</label>
+            <input id="id_custom_exp_name" type="text" name="name" required placeholder="e.g. Choir Robes / Generator Servicing">
+          </div>
+          <div class="form-row" style="margin-bottom:0">
+            <label for="id_custom_exp_line">Map to Default Sheet Category</label>
+            <select id="id_custom_exp_line" name="mapped_line_id" required>
+              {% for li in expense_lines %}
+                <option value="{{ li.pk }}">{{ li.group }}: {{ li.label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+        <div class="portal-modal-footer">
+          <button type="button" class="btn btn-sm" data-modal-close>Cancel</button>
+          <button class="btn btn-primary btn-sm" type="submit" data-loading-text="Saving...">Save Custom Expense</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="panel panel-accent">
+    <div class="panel-header">
+      <h2>Recent Logs ({{ period.label|default:"All" }})</h2>
+      {% if period %}<a class="btn btn-sm" href="{% url 'return_edit' parish.pk period.pk %}">Open Sheet</a>{% endif %}
+    </div>
+    <div class="desktop-table-wrap table-scroll">
+      <table>
+        <thead><tr><th>Date</th><th>Category</th><th class="num">Amount</th><th></th></tr></thead>
+        <tbody>
+          {% for e in recent_logs %}
+          <tr>
+            <td class="small">{{ e.entry_date|date:"j M" }}</td>
+            <td>
+              <div style="font-weight:600">{% if e.custom_expense %}{{ e.custom_expense.name }}{% else %}{{ e.line_item.label }}{% endif %}</div>
+              <div class="small muted">{{ e.get_tab_display }}{% if e.location %} &middot; {{ e.get_location_display }}{% endif %}{% if e.note %} &middot; {{ e.note }}{% endif %}</div>
+            </td>
+            <td class="num"><strong>{{ CURRENCY }}{{ e.amount|floatformat:2|intcomma }}</strong></td>
+            <td class="num">
+              {% if not ret or ret.is_editable %}
+              <form method="post" action="{% url 'parish_log_delete' parish.pk e.pk %}">
+                {% csrf_token %}
+                <button class="btn btn-sm" type="submit" title="Remove">&times;</button>
+              </form>
+              {% endif %}
+            </td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="4" class="muted">No quick logs recorded for this period yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="mobile-card-list">
+      {% for e in recent_logs %}
+      <div class="mobile-row-item">
+        <div class="mobile-row-main">
+          <div class="mobile-row-title">{% if e.custom_expense %}{{ e.custom_expense.name }}{% else %}{{ e.line_item.label }}{% endif %}</div>
+          <div class="mobile-row-meta">{{ e.entry_date|date:"j M" }} &middot; {{ e.get_tab_display }}{% if e.location %} &middot; {{ e.get_location_display }}{% endif %}{% if e.note %} &middot; {{ e.note }}{% endif %}</div>
+        </div>
+        <div class="mobile-row-right">
+          <strong>{{ CURRENCY }}{{ e.amount|floatformat:2|intcomma }}</strong>
+          {% if not ret or ret.is_editable %}
+          <form method="post" action="{% url 'parish_log_delete' parish.pk e.pk %}" style="margin:0">
+            {% csrf_token %}
+            <button class="btn btn-sm" style="padding:.25rem .5rem" type="submit" title="Remove">&times;</button>
+          </form>
+          {% endif %}
+        </div>
+      </div>
+      {% empty %}
+      <div class="small muted">No quick logs recorded for this period yet.</div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block mobile_nav %}
+  {% with nav_active="log" active_period=period %}
+    {% include "portal/_mobile_nav.html" %}
+  {% endwith %}
+{% endblock %}

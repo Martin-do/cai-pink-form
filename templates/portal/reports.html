@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% load humanize %}
+{% block page_kicker %}{{ parish.deanery }}{% endblock %}
+{% block page_title %}Reports &middot; {{ parish.name }}{% endblock %}
+{% block topbar_actions %}
+  <a class="btn btn-primary btn-sm hide-mobile" href="{% url 'parish_log' parish.pk %}">+ New Log Entry</a>
+  {% if period %}<a class="btn btn-soft btn-sm hide-mobile" href="{% url 'return_edit' parish.pk period.pk %}">Review Quarterly Sheet</a>{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="show-mobile-only mobile-action-bar">
+  <a class="btn btn-primary btn-sm" style="flex:1" href="{% url 'parish_log' parish.pk %}">+ New Log Entry</a>
+  {% if period %}<a class="btn btn-soft btn-sm" style="flex:1" href="{% url 'return_edit' parish.pk period.pk %}">Quarterly Sheet</a>{% endif %}
+</div>
+
+<form method="get" class="filter-bar">
+  <div class="filter-field" style="max-width:260px">
+    <label>Reporting Period</label>
+    <select name="period" onchange="this.form.submit()">
+      {% for p in periods %}
+        <option value="{{ p.pk }}" {% if period and p.pk == period.pk %}selected{% endif %}>{{ p.label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+</form>
+
+{% if rollups %}
+<div class="kpi-grid kpi-grid-mobile-2">
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Logged Income</span></div>
+    <div class="kpi-value">{{ CURRENCY }}{{ rollups.total_income|floatformat:2|intcomma }}</div>
+    <div class="kpi-sub hide-mobile">Summarized from logs</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Logged Expenses</span></div>
+    <div class="kpi-value">{{ CURRENCY }}{{ rollups.total_expense|floatformat:2|intcomma }}</div>
+    <div class="kpi-sub hide-mobile">Includes custom expenses</div>
+  </div>
+  <div class="kpi-card kpi-span-2">
+    <div class="kpi-top"><span class="kpi-label">Return Status</span></div>
+    <div class="kpi-value" style="font-size:1.05rem">
+      {% if ret %}<span class="badge badge-{{ ret.status }}">{{ ret.get_status_display }}</span>{% else %}Not started{% endif %}
+    </div>
+    <div class="kpi-sub">{% if period %}Due {{ period.due_date|date:"j M Y" }}{% endif %}</div>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="panel panel-accent">
+    <div class="panel-header"><h2>Weekly Summary</h2></div>
+    <div class="desktop-table-wrap table-scroll">
+      <table>
+        <thead><tr><th>Week Starting</th><th class="num">Logs</th><th class="num">Income</th><th class="num">Expense</th></tr></thead>
+        <tbody>
+          {% for w in rollups.weekly %}
+          <tr>
+            <td><strong>{{ w.start|date:"j M Y" }}</strong></td>
+            <td class="num">{{ w.count }}</td>
+            <td class="num">{{ CURRENCY }}{{ w.income|floatformat:2|intcomma }}</td>
+            <td class="num">{{ CURRENCY }}{{ w.expense|floatformat:2|intcomma }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="4" class="muted">No weekly entries yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="mobile-card-list">
+      {% for w in rollups.weekly %}
+      <div class="mobile-row-item">
+        <div class="mobile-row-main">
+          <div class="mobile-row-title">Wk {{ w.start|date:"j M Y" }}</div>
+          <div class="mobile-row-meta">{{ w.count }} log{{ w.count|pluralize }}</div>
+        </div>
+        <div class="mobile-row-right" style="flex-direction:column;align-items:flex-end;gap:1px">
+          <strong style="color:var(--green);font-size:12.5px">+{{ CURRENCY }}{{ w.income|floatformat:0|intcomma }}</strong>
+          <span class="small muted">-{{ CURRENCY }}{{ w.expense|floatformat:0|intcomma }}</span>
+        </div>
+      </div>
+      {% empty %}
+      <div class="small muted">No weekly entries yet.</div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="panel panel-accent">
+    <div class="panel-header"><h2>Monthly Summary</h2></div>
+    <div class="desktop-table-wrap table-scroll">
+      <table>
+        <thead><tr><th>Month</th><th class="num">Logs</th><th class="num">Income</th><th class="num">Expense</th></tr></thead>
+        <tbody>
+          {% for m in rollups.monthly %}
+          <tr>
+            <td><strong>{{ m.name }}</strong></td>
+            <td class="num">{{ m.count }}</td>
+            <td class="num">{{ CURRENCY }}{{ m.income|floatformat:2|intcomma }}</td>
+            <td class="num">{{ CURRENCY }}{{ m.expense|floatformat:2|intcomma }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="mobile-card-list">
+      {% for m in rollups.monthly %}
+      <div class="mobile-row-item">
+        <div class="mobile-row-main">
+          <div class="mobile-row-title">{{ m.name }}</div>
+          <div class="mobile-row-meta">{{ m.count }} log{{ m.count|pluralize }}</div>
+        </div>
+        <div class="mobile-row-right" style="flex-direction:column;align-items:flex-end;gap:1px">
+          <strong style="color:var(--green);font-size:12.5px">+{{ CURRENCY }}{{ m.income|floatformat:0|intcomma }}</strong>
+          <span class="small muted">-{{ CURRENCY }}{{ m.expense|floatformat:0|intcomma }}</span>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+<div class="panel panel-accent">
+  <div class="panel-header"><h2>Quarterly Sheet Summary</h2></div>
+  <div class="desktop-table-wrap table-scroll">
+    <table>
+      <thead><tr><th>Sheet Line</th><th>Source Tab</th><th class="num">Entries</th><th class="num">Total ({{ CURRENCY }})</th></tr></thead>
+      <tbody>
+        {% for q in rollups.quarterly %}
+        <tr>
+          <td><strong>{{ q.line.full_label }}</strong></td>
+          <td><span class="badge badge-plain">{{ q.tab }}</span></td>
+          <td class="num">{{ q.count }}</td>
+          <td class="num"><strong>{{ CURRENCY }}{{ q.total|floatformat:2|intcomma }}</strong></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="4" class="muted">Log collections or expenses to see them summarized here.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="mobile-card-list">
+    {% for q in rollups.quarterly %}
+    <div class="mobile-row-item">
+      <div class="mobile-row-main">
+        <div class="mobile-row-title">{{ q.line.label }}</div>
+        <div class="mobile-row-meta">{{ q.tab }} &middot; {{ q.count }} entr{{ q.count|pluralize:"y,ies" }}</div>
+      </div>
+      <div class="mobile-row-right">
+        <strong>{{ CURRENCY }}{{ q.total|floatformat:2|intcomma }}</strong>
+      </div>
+    </div>
+    {% empty %}
+    <div class="small muted">Log collections or expenses to see them summarized here.</div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block mobile_nav %}
+  {% with nav_active="reports" active_period=period %}
+    {% include "portal/_mobile_nav.html" %}
+  {% endwith %}
+{% endblock %}

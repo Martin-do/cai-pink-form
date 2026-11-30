@@ -3,7 +3,7 @@
 {% block page_kicker %}{{ parish.deanery }}{% endblock %}
 {% block page_title %}{{ parish.name }} – Returns History{% endblock %}
 {% block topbar_actions %}
-  <a class="btn btn-sm" href="{% url 'home' %}">Back</a>
+  <a class="btn btn-sm hide-mobile" href="{% url 'home' %}">Back</a>
 {% endblock %}
 
 {% block content %}
@@ -14,7 +14,7 @@
       <div class="small muted">All filed and draft returns for {{ parish.name }}</div>
     </div>
   </div>
-  <div class="table-scroll">
+  <div class="desktop-table-wrap table-scroll">
     <table>
       <thead>
         <tr>
@@ -48,5 +48,41 @@
       </tbody>
     </table>
   </div>
+
+  <div class="mobile-card-list">
+    {% for r in returns %}
+    <div class="mobile-card">
+      <div class="mobile-card-top">
+        <strong>{{ r.period.label }}</strong>
+        <span class="badge badge-{{ r.status }}">{{ r.get_status_display }}</span>
+      </div>
+      <div class="mobile-card-metrics">
+        <div>
+          <div class="mobile-metric-label">Income</div>
+          <div class="mobile-metric-val">{{ CURRENCY }}{{ r.total_income|floatformat:0|intcomma }}</div>
+        </div>
+        <div>
+          <div class="mobile-metric-label">Expense</div>
+          <div class="mobile-metric-val">{{ CURRENCY }}{{ r.total_expenditure|floatformat:0|intcomma }}</div>
+        </div>
+        <div>
+          <div class="mobile-metric-label">Levy Due</div>
+          <div class="mobile-metric-val">{{ CURRENCY }}{{ r.levy_outstanding|floatformat:0|intcomma }}</div>
+        </div>
+      </div>
+      <a class="btn btn-soft btn-block btn-sm" href="{% url 'return_detail' r.pk %}">Open Return</a>
+    </div>
+    {% empty %}
+    <div class="small muted">No returns filed yet for this parish.</div>
+    {% endfor %}
+  </div>
 </div>
+{% endblock %}
+
+{% block mobile_nav %}
+  {% if not is_chancery %}
+    {% with nav_active="quarterly" %}
+      {% include "portal/_mobile_nav.html" %}
+    {% endwith %}
+  {% endif %}
 {% endblock %}

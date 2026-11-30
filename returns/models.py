@@ -6,7 +6,7 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
 
-from directory.models import Parish
+from directory.models import Deanery, Parish
 
 MONEY = dict(max_digits=16, decimal_places=2, default=Decimal("0.00"))
 MONTH_NAMES = [
@@ -112,9 +112,9 @@ class QuarterlyReturn(models.Model):
     STATUS_ACCEPTED = "accepted"
     STATUS_CHOICES = [
         (STATUS_DRAFT, "Draft"),
-        (STATUS_SUBMITTED, "Submitted"),
-        (STATUS_UNLOCKED, "Returned for correction"),
-        (STATUS_ACCEPTED, "Accepted"),
+        (STATUS_SUBMITTED, "Received by Chancery"),
+        (STATUS_UNLOCKED, "Returned for Revision"),
+        (STATUS_ACCEPTED, "Approved & Locked"),
     ]
     EDITABLE_STATUSES = (STATUS_DRAFT, STATUS_UNLOCKED)
     FILED_STATUSES = (STATUS_SUBMITTED, STATUS_ACCEPTED)
@@ -309,3 +309,151 @@ class ReminderLog(models.Model):
     class Meta:
         ordering = ["-sent_on"]
         unique_together = [("parish", "period", "kind", "sent_on")]
+
+
+class MandatoryCollectionSchedule(models.Model):
+    """Annual Chancery-assigned dates for Mandatory Collections."""
+
+    year = models.PositiveIntegerField()
+    line_item = models.ForeignKey(
+        LineItem, on_delete=models.CASCADE, related_name="schedules",
+        limit_choices_to={"kind": LineItem.KIND_INCOME},
+    )
+    scheduled_date = models.DateField()
+    reminder_days_before = models.PositiveSmallIntegerField(default=5)
+    is_published = models.BooleanField(default=False)
+    published_at = models.DateTimeField(null=True, blank=True)
+    note = models.CharField(max_length=255, blank=True)
+
+    class Meta:
+        ordering = ["scheduled_date", "line_item__order"]
+        unique_together = [("year", "line_item")]
+
+    def __str__(self):
+        return f"{self.line_item.label} ({self.scheduled_date:%d %b %Y})"
+
+
+class ParishCustomExpense(models.Model):
+    """Custom parish expense item mapped to a standard Pink Sheet expense line."""
+
+    parish = models.ForeignKey(Parish, on_delete=models.CASCADE, related_name="custom_expenses")
+    name = models.CharField(max_length=150)
+    mapped_line = models.ForeignKey(
+        LineItem, on_delete=models.PROTECT, limit_choices_to={"kind": LineItem.KIND_EXPENSE}
+    )
+    active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name"]
+        unique_together = [("parish", "name")]
+
+    def __str__(self):
+        return f"{self.name} → {self.mapped_line.label}"
+
+
+class ParishLogEntry(models.Model):
+    """Individual collection/expense/mandatory/stipend entry logged by a priest."""
+
+    TAB_COLLECTIONS = "collections"
+    TAB_EXPENSES = "expenses"
+    TAB_MANDATORY = "mandatory"
+    TAB_STIPENDS = "stipends"
+    TAB_CHOICES = [
+        (TAB_COLLECTIONS, "Collections"),
+        (TAB_EXPENSES, "Expenses"),
+        (TAB_MANDATORY, "Mandatory Collection"),
+        (TAB_STIPENDS, "Mass Stipends"),
+    ]
+
+    LOC_CENTRAL = "central"
+    LOC_OUTSTATION = "outstation"
+    LOC_OTHER = "other"
+    LOC_CHOICES = [
+        (LOC_CENTRAL, "Central"),
+        (LOC_OUTSTATION, "Outstation"),
+        (LOC_OTHER, "Other / Institution"),
+    ]
+
+    parish = models.ForeignKey(Parish, on_delete=models.CASCADE, related_name="log_entries")
+    period = models.ForeignKey(ReportingPeriod, on_delete=models.PROTECT, related_name="log_entries")
+    tab = models.CharField(max_length=15, choices=TAB_CHOICES)
+    entry_date = models.DateField(default=timezone.localdate)
+    line_item = models.ForeignKey(LineItem, on_delete=models.PROTECT, related_name="log_entries")
+    custom_expense = models.ForeignKey(
+        ParishCustomExpense, null=True, blank=True, on_delete=models.SET_NULL
+    )
+    location = models.CharField(max_length=12, choices=LOC_CHOICES, default=LOC_CENTRAL, blank=True)
+    amount = models.DecimalField(**MONEY)
+    mass_count = models.PositiveIntegerField(null=True, blank=True)
+    note = models.CharField(max_length=255, blank=True)
+    logged_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-entry_date", "-created_at"]
+
+    def __str__(self):
+        return f"{self.parish} {self.get_tab_display()} ₦{self.amount:,.2f} ({self.entry_date})"
+
+
+class Announcement(models.Model):
+    """Chancery announcement or push reminder broadcast via Email + In-Portal."""
+
+    AUDIENCE_ALL = "all"
+    AUDIENCE_DEANERY = "deanery"
+    AUDIENCE_PENDING = "pending"
+    AUDIENCE_CHOICES = [
+        (AUDIENCE_ALL, "All Active Parishes"),
+        (AUDIENCE_PENDING, "Parishes Not Yet Submitted"),
+        (AUDIENCE_DEANERY, "Specific Deanery"),
+    ]
+
+    title = models.CharField(max_length=180)
+    body = models.TextField()
+    audience = models.CharField(max_length=15, choices=AUDIENCE_CHOICES, default=AUDIENCE_ALL)
+    deanery = models.ForeignKey(Deanery, null=True, blank=True, on_delete=models.SET_NULL)
+    send_email = models.BooleanField(default=True)
+    sent_count = models.PositiveIntegerField(default=0)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return self.title
+
+
+class PortalNotification(models.Model):
+    """In-portal notification delivered to the header bell inbox."""
+
+    KIND_ANNOUNCEMENT = "announcement"
+    KIND_REMINDER = "reminder"
+    KIND_STATUS = "status"
+    KIND_CHOICES = [
+        (KIND_ANNOUNCEMENT, "Announcement"),
+        (KIND_REMINDER, "Reminder"),
+        (KIND_STATUS, "Return Status"),
+    ]
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notifications"
+    )
+    parish = models.ForeignKey(Parish, null=True, blank=True, on_delete=models.CASCADE)
+    kind = models.CharField(max_length=20, choices=KIND_CHOICES, default=KIND_ANNOUNCEMENT)
+    title = models.CharField(max_length=180)
+    body = models.TextField(blank=True)
+    link = models.CharField(max_length=255, blank=True)
+    is_read = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.user} – {self.title}"

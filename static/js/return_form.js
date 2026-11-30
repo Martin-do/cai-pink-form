@@ -36,6 +36,22 @@
     if (document.getElementById("tab-" + h)) showTab(h);
   }
 
+  // Mobile month switcher on Sheet tables
+  document.querySelectorAll("[data-month-switch]").forEach((bar) => {
+    const table = document.querySelector(bar.dataset.monthSwitch);
+    if (!table) return;
+    const btns = bar.querySelectorAll("[data-month]");
+    btns.forEach((btn) =>
+      btn.addEventListener("click", () => {
+        table.classList.remove("is-switching");
+        void table.offsetWidth;
+        table.dataset.activeMonth = btn.dataset.month;
+        table.classList.add("is-switching");
+        btns.forEach((b) => b.classList.toggle("active", b === btn));
+      })
+    );
+  });
+
   // Instant line-item search filter inside Income / Expenditure tables
   document.querySelectorAll("[data-sheet-filter]").forEach((inp) => {
     const table = document.querySelector(inp.dataset.sheetFilter);

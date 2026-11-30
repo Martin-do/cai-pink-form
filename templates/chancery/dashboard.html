@@ -4,7 +4,7 @@
 {% block page_title %}Compliance &amp; Remittance Board{% endblock %}
 {% block topbar_actions %}
   {% if period %}
-    <a class="btn btn-primary btn-sm" href="{% url 'period_xlsx' period.pk %}" data-loading-link data-loading-text="Exporting...">
+    <a class="btn btn-primary btn-sm hide-mobile" href="{% url 'period_xlsx' period.pk %}" data-loading-link data-loading-text="Exporting...">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
       <span>Export Excel Summary</span>
     </a>
@@ -12,11 +12,17 @@
 {% endblock %}
 
 {% block content %}
+{% if period %}
+<div class="show-mobile-only mobile-action-bar">
+  <a class="btn btn-primary btn-sm" style="flex:1" href="{% url 'period_xlsx' period.pk %}" data-loading-link data-loading-text="Exporting...">Export Excel Summary</a>
+</div>
+{% endif %}
+
 <div class="hero-banner" style="background-image:url('{% static 'img/chancery-banner.png' %}')">
   <div class="hero-banner-inner">
     <div>
       <h1>{% if period %}{{ period.label }}{% else %}No Reporting Periods{% endif %}</h1>
-      <p>Track quarterly parish submissions, verify surplus or deficit positions, and monitor Cathedraticum remittances across the Archdiocese.</p>
+      <p class="hide-mobile">Track quarterly parish submissions, verify surplus or deficit positions, and monitor Cathedraticum remittances across the Archdiocese.</p>
       {% if period %}
       <div class="hero-pills">
         <span class="hero-pill">Due {{ period.due_date|date:"j F Y" }}</span>
@@ -40,7 +46,7 @@
   </div>
 </div>
 
-<div class="kpi-grid">
+<div class="kpi-grid kpi-grid-mobile-2">
   <div class="kpi-card">
     <div class="kpi-top">
       <span class="kpi-label">Parishes Filed</span>
@@ -78,12 +84,57 @@
   </div>
 </div>
 
+<!-- Needs Attention / Recommended Actions + Deanery Chart -->
+<div class="grid-layout-aside" style="margin-bottom:1.25rem">
+  <div class="panel panel-accent" style="margin-bottom:0">
+    <div class="panel-header">
+      <h2>Needs Attention &middot; Recommended Actions</h2>
+      <a class="btn btn-soft btn-sm" href="{% url 'chancery_announcements' %}">Broadcast Reminder</a>
+    </div>
+    <div class="panel-body">
+      <div class="attention-grid">
+        <div style="padding:.8rem;border-radius:10px;border:1px solid var(--rose-border);background:var(--rose-soft)">
+          <div class="small" style="font-weight:700;color:var(--rose-700)">{{ attention.received_awaiting }} Received Return{{ attention.received_awaiting|pluralize }}</div>
+          <div class="small muted" style="margin:.2rem 0 .4rem">Awaiting Chancery review, approval &amp; lock</div>
+          <a class="small" style="font-weight:700" href="?{% if period %}period={{ period.pk }}&{% endif %}status=filed">Review submissions &rarr;</a>
+        </div>
+        <div style="padding:.8rem;border-radius:10px;border:1px solid var(--border);background:var(--surface-subtle)">
+          <div class="small" style="font-weight:700;color:var(--amber)">
+            {% if attention.upcoming_mc %}{{ attention.upcoming_mc.line_item.label }}{% else %}Mandatory Calendar{% endif %}
+          </div>
+          <div class="small muted" style="margin:.2rem 0 .4rem">
+            {% if attention.upcoming_mc %}Scheduled {{ attention.upcoming_mc.scheduled_date|date:"j M Y" }}{% else %}Set or import 2026 Mandatory dates{% endif %}
+          </div>
+          <a class="small" style="font-weight:700" href="{% url 'chancery_mandatory' %}">Manage Mandatory &rarr;</a>
+        </div>
+        <div style="padding:.8rem;border-radius:10px;border:1px solid var(--border);background:var(--surface-subtle)">
+          <div class="small" style="font-weight:700;color:var(--green)">{{ attention.pending_signups }} Pending Sign-up{{ attention.pending_signups|pluralize }}</div>
+          <div class="small muted" style="margin:.2rem 0 .4rem">Priest accounts awaiting parish linking</div>
+          <a class="small" style="font-weight:700" href="{% url 'signup_list' %}">Verify sign-ups &rarr;</a>
+        </div>
+        <div style="padding:.8rem;border-radius:10px;border:1px solid var(--border);background:var(--surface-subtle)">
+          <div class="small" style="font-weight:700">Sheet Studio</div>
+          <div class="small muted" style="margin:.2rem 0 .4rem">Inspect full Return Sheet &amp; levyable lines</div>
+          <a class="small" style="font-weight:700" href="{% url 'chancery_pink_sheet' %}">Open Studio &rarr;</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel panel-accent" style="margin-bottom:0">
+    <div class="panel-header"><h2>Deanery Filing Compliance</h2></div>
+    <div class="panel-body">
+      <canvas id="deanery-compliance-chart" style="width:100%" height="180"></canvas>
+    </div>
+  </div>
+</div>
+
 <form method="get" class="filter-bar">
   <div class="filter-field search-box">
     <label for="compliance-search">Quick Search</label>
     <div style="position:relative">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-      <input id="compliance-search" type="text" placeholder="Filter parish, deanery, or priest..." data-table-search="#compliance-table">
+      <input id="compliance-search" type="text" placeholder="Filter parish, deanery, or priest..." data-table-search="#compliance-table, #compliance-mobile-list">
     </div>
   </div>
   <div class="filter-field">
@@ -121,7 +172,7 @@
       <div class="small muted">Showing {{ rows|length }} parish{{ rows|length|pluralize:"es" }}</div>
     </div>
   </div>
-  <div class="table-scroll">
+  <div class="desktop-table-wrap table-scroll">
     <table id="compliance-table">
       <thead>
         <tr>
@@ -169,5 +220,113 @@
       </tbody>
     </table>
   </div>
+
+  <div id="compliance-mobile-list" class="mobile-card-list">
+    {% for r in rows %}
+    <div class="mobile-card" data-searchable="{{ r.parish.name }} {{ r.parish.deanery }} {{ r.priest|default:'' }}">
+      <div class="mobile-card-top">
+        <div>
+          <a href="{% url 'parish_detail' r.parish.pk %}"><strong>{{ r.parish.name }}</strong></a>
+          <div class="small muted">{{ r.parish.deanery }}{% if r.priest %} &middot; {{ r.priest }}{% endif %}</div>
+        </div>
+        <span class="badge badge-{{ r.state }}">
+          {% if r.ret %}{{ r.ret.get_status_display }}{% elif r.state == "overdue" %}Overdue{% else %}Not started{% endif %}
+        </span>
+      </div>
+      <div class="mobile-card-metrics">
+        <div>
+          <div class="mobile-metric-label">Income</div>
+          <div class="mobile-metric-val">{% if r.ret %}{{ CURRENCY }}{{ r.ret.total_income|floatformat:0|intcomma }}{% else %}—{% endif %}</div>
+        </div>
+        <div>
+          <div class="mobile-metric-label">Net Levy</div>
+          <div class="mobile-metric-val">{% if r.ret %}{{ CURRENCY }}{{ r.ret.net_levy|floatformat:0|intcomma }}{% else %}—{% endif %}</div>
+        </div>
+        <div>
+          <div class="mobile-metric-label">Owing</div>
+          <div class="mobile-metric-val">{% if r.ret %}{{ CURRENCY }}{{ r.ret.levy_outstanding|floatformat:0|intcomma }}{% else %}—{% endif %}</div>
+        </div>
+      </div>
+      {% if r.ret %}
+        <a class="btn btn-soft btn-block btn-sm" href="{% url 'return_detail' r.ret.pk %}">Review Return</a>
+      {% endif %}
+    </div>
+    {% empty %}
+    <div class="small muted">No parishes match this filter.</div>
+    {% endfor %}
+  </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function() {
+  const data = {{ deanery_chart_json|safe }};
+  function draw() {
+    const c = document.getElementById("deanery-compliance-chart");
+    if (!c) return;
+    const ctx = c.getContext("2d");
+    const dpr = window.devicePixelRatio || 1;
+    const w = c.clientWidth || 380, h = 180;
+    c.width = w * dpr; c.height = h * dpr;
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, w, h);
+
+    const cs = getComputedStyle(document.documentElement);
+    const ink = cs.getPropertyValue("--ink").trim() || "#0f172a";
+    const muted = cs.getPropertyValue("--muted").trim() || "#64748b";
+    const border = cs.getPropertyValue("--border-soft").trim() || "#f1e9ec";
+    const bar = cs.getPropertyValue("--rose-700").trim() || "#9f1239";
+    const ok = cs.getPropertyValue("--green").trim() || "#15803d";
+
+    if (!data.length) {
+      ctx.fillStyle = muted;
+      ctx.font = "500 12px Inter, sans-serif";
+      ctx.fillText("No deanery compliance data available yet.", 10, 42);
+      return;
+    }
+    const padL = 8, padB = 26, padT = 18;
+    const chartH = h - padB - padT;
+    [0.25, 0.5, 0.75, 1].forEach((t) => {
+      const gy = Math.round(h - padB - chartH * t) + 0.5;
+      ctx.strokeStyle = border;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(padL, gy);
+      ctx.lineTo(w - padL, gy);
+      ctx.stroke();
+    });
+
+    const bw = Math.min(28, Math.max(12, (w - padL * 2) / data.length - 8));
+    const gap = Math.max(4, (w - padL * 2 - bw * data.length) / (data.length + 1));
+    data.forEach((d, i) => {
+      const x = padL + gap + i * (bw + gap);
+      const bh = Math.max(4, (chartH * d.pct) / 100);
+      const y = h - padB - bh;
+      const r = Math.min(5, bw / 2, bh / 2);
+      ctx.fillStyle = d.pct >= 80 ? ok : bar;
+      ctx.beginPath();
+      ctx.moveTo(x, y + bh);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.lineTo(x + bw - r, y);
+      ctx.quadraticCurveTo(x + bw, y, x + bw, y + r);
+      ctx.lineTo(x + bw, y + bh);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = ink;
+      ctx.font = "600 10px Inter, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(d.pct + "%", x + bw / 2, y - 4);
+      ctx.fillStyle = muted;
+      ctx.font = "500 9.5px Inter, sans-serif";
+      ctx.fillText(d.name.slice(0, 7), x + bw / 2, h - 8);
+    });
+  }
+  draw();
+  window.addEventListener("themechange", draw);
+  window.addEventListener("resize", draw);
+})();
+</script>
 {% endblock %}

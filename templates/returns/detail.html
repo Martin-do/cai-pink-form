@@ -4,15 +4,23 @@
 {% block page_title %}{{ parish.name }} &middot; {{ period.label }}{% endblock %}
 {% block topbar_actions %}
   {% if can_edit %}
-    <a class="btn btn-primary btn-sm" href="{% url 'return_edit' parish.pk period.pk %}">Edit draft</a>
+    <a class="btn btn-primary btn-sm hide-mobile" href="{% url 'return_edit' parish.pk period.pk %}">Edit draft</a>
   {% endif %}
-  <a class="btn btn-sm" href="{% url 'return_pdf' ret.pk %}" data-loading-link data-loading-text="Generating PDF...">Download PDF</a>
-  <a class="btn btn-sm" href="{% url 'return_xlsx' ret.pk %}" data-loading-link data-loading-text="Generating Excel...">Download Excel</a>
-  <a class="btn btn-soft btn-sm" href="{% url 'parish_history' parish.pk %}">All returns</a>
+  <a class="btn btn-sm hide-mobile" href="{% url 'return_pdf' ret.pk %}" data-loading-link data-loading-text="Generating PDF...">Download PDF</a>
+  <a class="btn btn-sm hide-mobile" href="{% url 'return_xlsx' ret.pk %}" data-loading-link data-loading-text="Generating Excel...">Download Excel</a>
+  <a class="btn btn-soft btn-sm hide-mobile" href="{% url 'parish_history' parish.pk %}">All returns</a>
 {% endblock %}
 
 {% block content %}
-<div class="kpi-grid">
+<div class="show-mobile-only mobile-action-bar no-print">
+  {% if can_edit %}
+    <a class="btn btn-primary btn-sm" style="flex:1" href="{% url 'return_edit' parish.pk period.pk %}">Edit draft</a>
+  {% endif %}
+  <a class="btn btn-sm" style="flex:1" href="{% url 'return_pdf' ret.pk %}" data-loading-link data-loading-text="PDF...">PDF</a>
+  <a class="btn btn-sm" style="flex:1" href="{% url 'return_xlsx' ret.pk %}" data-loading-link data-loading-text="Excel...">Excel</a>
+</div>
+
+<div class="kpi-grid kpi-grid-mobile-2">
   <div class="kpi-card">
     <div class="kpi-top"><span class="kpi-label">Opening Balance</span></div>
     <div class="kpi-value">{{ CURRENCY }}{{ ret.opening_balance|floatformat:2|intcomma }}</div>
@@ -26,12 +34,12 @@
   <div class="kpi-card">
     <div class="kpi-top"><span class="kpi-label">Total Expenditure</span></div>
     <div class="kpi-value">{{ CURRENCY }}{{ ret.total_expenditure|floatformat:2|intcomma }}</div>
-    <div class="kpi-sub">Quarterly net: {{ CURRENCY }}{{ ret.surplus|floatformat:2|intcomma }}</div>
+    <div class="kpi-sub">Net: {{ CURRENCY }}{{ ret.surplus|floatformat:2|intcomma }}</div>
   </div>
   <div class="kpi-card">
     <div class="kpi-top"><span class="kpi-label">Closing ({% if ret.closing_balance >= 0 %}Surplus{% else %}Deficit{% endif %})</span></div>
     <div class="kpi-value">{{ CURRENCY }}{{ ret.closing_balance|floatformat:2|intcomma }}</div>
-    <div class="kpi-sub">Levy outstanding: {{ CURRENCY }}{{ ret.levy_outstanding|floatformat:2|intcomma }}</div>
+    <div class="kpi-sub">Levy due: {{ CURRENCY }}{{ ret.levy_outstanding|floatformat:2|intcomma }}</div>
   </div>
 </div>
 
@@ -60,7 +68,7 @@
       </div>
       {% if payments %}
       <div class="panel-header" style="border-top:1px solid var(--border-soft)"><h3>Payments Recorded</h3></div>
-      <div class="table-scroll">
+      <div class="desktop-table-wrap table-scroll">
         <table>
           <thead><tr><th>Date</th><th>Method</th><th>Reference</th><th class="num">Amount ({{ CURRENCY }})</th></tr></thead>
           <tbody>
@@ -70,12 +78,25 @@
           </tbody>
         </table>
       </div>
+      <div class="mobile-card-list">
+        {% for p in payments %}
+        <div class="mobile-row-item">
+          <div class="mobile-row-main">
+            <div class="mobile-row-title">{{ p.get_method_display }}</div>
+            <div class="mobile-row-meta">{{ p.date_paid|date:"j M Y" }}{% if p.reference %} &middot; {{ p.reference }}{% endif %}</div>
+          </div>
+          <div class="mobile-row-right">
+            <strong>{{ CURRENCY }}{{ p.amount|floatformat:2|intcomma }}</strong>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
       {% endif %}
     </div>
 
     <div class="panel panel-accent">
       <div class="panel-header"><h2>Income Details</h2></div>
-      <div class="table-scroll">
+      <div class="desktop-table-wrap table-scroll">
         <table>
           <thead>
             <tr><th>Source</th><th class="num">Central</th><th class="num">Outstation</th><th class="num">Other</th><th class="num">Total ({{ CURRENCY }})</th></tr>
@@ -109,11 +130,32 @@
           </tbody>
         </table>
       </div>
+      <div class="mobile-card-list">
+        {% for grp, rows in sheet.income_groups.items %}
+          {% for r in rows %}
+            {% if r.total or r.notes %}
+            <div class="mobile-row-item">
+              <div class="mobile-row-main">
+                <div class="mobile-row-title">{{ r.line.label }} {% if r.line.is_levyable %}<span class="badge badge-levy badge-plain" style="padding:1px 6px;font-size:10px">Levy</span>{% endif %}</div>
+                <div class="mobile-row-meta">{{ grp }}{% if r.notes %} &middot; {{ r.notes|join:"; " }}{% endif %}</div>
+              </div>
+              <div class="mobile-row-right">
+                <strong>{{ CURRENCY }}{{ r.total|floatformat:2|intcomma }}</strong>
+              </div>
+            </div>
+            {% endif %}
+          {% endfor %}
+        {% endfor %}
+        <div class="mobile-row-item" style="background:var(--surface-subtle)">
+          <div class="mobile-row-main"><strong>TOTAL INCOME</strong></div>
+          <div class="mobile-row-right"><strong>{{ CURRENCY }}{{ sheet.summary.total_income|floatformat:2|intcomma }}</strong></div>
+        </div>
+      </div>
     </div>
 
     <div class="panel panel-accent">
       <div class="panel-header"><h2>Expenditure Details</h2></div>
-      <div class="table-scroll">
+      <div class="desktop-table-wrap table-scroll">
         <table>
           <thead>
             <tr>
@@ -145,6 +187,27 @@
             </tr>
           </tbody>
         </table>
+      </div>
+      <div class="mobile-card-list">
+        {% for grp, rows in sheet.expense_groups.items %}
+          {% for r in rows %}
+            {% if r.total or r.notes %}
+            <div class="mobile-row-item">
+              <div class="mobile-row-main">
+                <div class="mobile-row-title">{{ r.line.label }}</div>
+                <div class="mobile-row-meta">{{ grp }}{% if r.notes %} &middot; {{ r.notes|join:"; " }}{% endif %}</div>
+              </div>
+              <div class="mobile-row-right">
+                <strong>{{ CURRENCY }}{{ r.total|floatformat:2|intcomma }}</strong>
+              </div>
+            </div>
+            {% endif %}
+          {% endfor %}
+        {% endfor %}
+        <div class="mobile-row-item" style="background:var(--surface-subtle)">
+          <div class="mobile-row-main"><strong>TOTAL EXPENDITURE</strong></div>
+          <div class="mobile-row-right"><strong>{{ CURRENCY }}{{ sheet.summary.total_expenditure|floatformat:2|intcomma }}</strong></div>
+        </div>
       </div>
     </div>
   </div>
@@ -220,4 +283,12 @@
     {% endif %}
   </div>
 </div>
+{% endblock %}
+
+{% block mobile_nav %}
+  {% if not is_chancery %}
+    {% with nav_active="quarterly" active_period=period %}
+      {% include "portal/_mobile_nav.html" %}
+    {% endwith %}
+  {% endif %}
 {% endblock %}
