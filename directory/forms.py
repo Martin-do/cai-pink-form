@@ -55,10 +55,20 @@ class SignupForm(forms.Form):
         return user
 
 
+class PriestChoiceField(forms.ModelChoiceField):
+    def label_from_instance(self, obj):
+        active = getattr(obj, "active_assignments", None)
+        if active is None:
+            active = obj.current_assignments().select_related("parish")
+        parishes = ", ".join(a.parish.name for a in active)
+        return f"{obj} ({parishes})" if parishes else str(obj)
+
+
 class ApproveSignupForm(forms.Form):
-    priest = forms.ModelChoiceField(
+    priest = PriestChoiceField(
         queryset=Priest.objects.filter(active=True, user__isnull=True),
         label="Link to priest record",
+        empty_label="— select existing priest —",
     )
     note = forms.CharField(max_length=255, required=False)
 

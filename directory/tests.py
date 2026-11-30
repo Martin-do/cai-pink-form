@@ -78,3 +78,47 @@ class PriestAccessAndTransferTests(TestCase):
         self.assertEqual(list(current_parishes(self.user)), [self.parish_b])
         self.assertFalse(can_edit_parish(self.user, self.parish_a))
         self.assertTrue(can_submit_for_parish(self.user, self.parish_b))
+
+    def test_low_confidence_signup_not_preselected_and_approve_new_and_unlink(self):
+        # Different priest sharing only first name ("Fr. Martin Olowoyeye") assigned to Parish A
+        other_priest = Priest.objects.create(title="Fr.", full_name="Martin Olowoyeye")
+        Assignment.objects.create(
+            priest=other_priest, parish=self.parish_a,
+            role=Assignment.ROLE_PARISH_PRIEST, start_date=datetime.date(2025, 1, 1),
+        )
+        # New signup ("Martin Jaiyeola") claims Parish B
+        self.client.post(reverse("signup"), {
+            "full_name": "Martin Jaiyeola",
+            "email": "martinj@example.com",
+            "phone": "08130597795",
+            "claimed_parish": self.parish_b.pk,
+            "password1": "StrongPass!99",
+            "password2": "StrongPass!99",
+        })
+        profile = AccountProfile.objects.get(user__email="martinj@example.com")
+
+        # 1. Pending sign-ups must NOT pre-select "Fr. Martin Olowoyeye"
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("signup_list"))
+        self.assertEqual(resp.status_code, 200)
+        row = next(r for r in resp.context["rows"] if r["profile"].pk == profile.pk)
+        self.assertIsNone(row["form"].initial.get("priest"))
+        self.assertFalse(row["has_exact_match"])
+
+        # 2. "Create New & Approve" creates Martin Jaiyeola and assigns him to claimed_parish (Parish B)
+        resp = self.client.post(reverse("signup_decide", args=[profile.pk]), {"action": "approve_new"})
+        self.assertEqual(resp.status_code, 302)
+        profile.refresh_from_db()
+        self.assertEqual(profile.status, AccountProfile.STATUS_APPROVED)
+        created_priest = Priest.objects.get(user=profile.user)
+        self.assertEqual(created_priest.full_name, "Martin Jaiyeola")
+        self.assertEqual(list(current_parishes(profile.user)), [self.parish_b])
+
+        # 3. "Unlink & Re-open" detaches the priest and restores Pending status
+        resp = self.client.post(reverse("signup_decide", args=[profile.pk]), {"action": "unlink"})
+        self.assertEqual(resp.status_code, 302)
+        profile.refresh_from_db()
+        created_priest.refresh_from_db()
+        self.assertEqual(profile.status, AccountProfile.STATUS_PENDING)
+        self.assertIsNone(created_priest.user)
+        self.assertEqual(list(current_parishes(profile.user)), [])

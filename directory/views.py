@@ -58,31 +58,85 @@ def pending(request):
 
 
 # ---------------------------------------------------------------- chancery: sign-ups
-def _suggest_priests(name, limit=5):
-    priests = list(Priest.objects.filter(active=True, user__isnull=True))
-    clean = name.lower()
-    for t in ("very rev.", "rev.", "msgr.", "msgr", "fr.", "fr "):
-        clean = clean.replace(t, "")
-    clean = clean.strip()
-    return sorted(
-        priests,
-        key=lambda p: difflib.SequenceMatcher(None, clean, p.full_name.lower()).ratio(),
-        reverse=True,
-    )[:limit]
+_SIGNUP_MATCH_THRESHOLD = 0.78
+
+
+def _split_title_and_name(raw_name):
+    raw = (raw_name or "").strip()
+    lower = raw.lower()
+    for prefix, canonical in (
+        ("very rev.", "Very Rev."),
+        ("rev.", "Rev."),
+        ("msgr.", "Msgr."),
+        ("msgr ", "Msgr."),
+        ("fr.", "Fr."),
+        ("fr ", "Fr."),
+    ):
+        if lower.startswith(prefix):
+            return canonical, raw[len(prefix):].strip()
+    return "", raw
+
+
+def _suggest_priests(name, claimed_parish=None, limit=5, priests=None):
+    if priests is None:
+        priests = list(
+            _with_active_assignments(
+                Priest.objects.filter(active=True, user__isnull=True), ["parish"]
+            )
+        )
+    _, clean = _split_title_and_name(name)
+    clean_l = clean.lower()
+
+    def score(p):
+        ratio = difflib.SequenceMatcher(None, clean_l, p.full_name.lower()).ratio()
+        if claimed_parish:
+            active = getattr(p, "active_assignments", None)
+            if active is None:
+                active = p.current_assignments()
+            if any(a.parish_id == claimed_parish.pk for a in active):
+                ratio += 0.10
+        return min(ratio, 1.0)
+
+    ranked = sorted(((p, score(p)) for p in priests), key=lambda item: item[1], reverse=True)
+    return ranked[:limit]
 
 
 @chancery_required
 def signup_list(request):
     status = request.GET.get("status", AccountProfile.STATUS_PENDING)
-    profiles = AccountProfile.objects.filter(status=status).select_related(
-        "user", "claimed_parish").order_by("-created_at")
+    profiles = (
+        AccountProfile.objects.filter(status=status)
+        .select_related("user", "user__priest", "claimed_parish")
+        .order_by("-created_at")
+    )
+    unlinked_qs = _with_active_assignments(
+        Priest.objects.filter(active=True, user__isnull=True), ["parish"]
+    )
+    unlinked_pool = list(unlinked_qs) if status == AccountProfile.STATUS_PENDING else []
     rows = []
     for p in profiles:
-        suggestions = _suggest_priests(p.name_as_listed) if status == AccountProfile.STATUS_PENDING else []
-        form = ApproveSignupForm(prefix=f"p{p.pk}",
-                                 initial={"priest": suggestions[0].pk if suggestions else None})
-        rows.append({"profile": p, "suggestions": suggestions, "form": form,
-                     "linked": getattr(p.user, "priest", None)})
+        suggestions = []
+        best_match = None
+        if status == AccountProfile.STATUS_PENDING:
+            ranked = _suggest_priests(p.name_as_listed, claimed_parish=p.claimed_parish, priests=unlinked_pool)
+            suggestions = [priest for priest, _ in ranked]
+            if ranked and ranked[0][1] >= _SIGNUP_MATCH_THRESHOLD:
+                best_match = ranked[0][0]
+        form = ApproveSignupForm(
+            prefix=f"p{p.pk}",
+            initial={"priest": best_match.pk} if best_match else None,
+        )
+        form.fields["priest"].queryset = unlinked_qs
+        linked = getattr(p.user, "priest", None)
+        linked_parishes = ", ".join(str(a.parish) for a in linked.current_assignments().select_related("parish")) if linked else ""
+        rows.append({
+            "profile": p,
+            "suggestions": suggestions,
+            "has_exact_match": best_match is not None,
+            "form": form,
+            "linked": linked,
+            "linked_parishes": linked_parishes,
+        })
     return render(request, "chancery/signups.html", {"rows": rows, "status": status,
                                                       "statuses": AccountProfile.STATUS_CHOICES})
 
@@ -110,6 +164,54 @@ def signup_decide(request, pk):
         AuditLog.objects.create(actor=request.user, action="account_approved",
                                 detail=f"{profile.user.email} linked to {priest}")
         messages.success(request, f"{profile.user.email} approved and linked to {priest}.")
+    elif action == "approve_new":
+        if getattr(profile.user, "priest", None):
+            messages.error(request, f"{profile.user.email} is already linked to a priest record.")
+            return redirect("signup_list")
+        title, full_name = _split_title_and_name(profile.name_as_listed)
+        priest = Priest.objects.create(
+            title=title,
+            full_name=(full_name or profile.name_as_listed)[:150],
+            email=profile.user.email,
+            phone=profile.phone,
+            user=profile.user,
+            active=True,
+        )
+        if profile.claimed_parish:
+            Assignment.objects.create(
+                priest=priest,
+                parish=profile.claimed_parish,
+                role=Assignment.ROLE_PARISH_PRIEST,
+                start_date=timezone.localdate(),
+            )
+        profile.user.is_active = True
+        profile.user.save(update_fields=["is_active"])
+        profile.status = AccountProfile.STATUS_APPROVED
+        profile.review_note = (request.POST.get(f"p{pk}-note") or "")[:255]
+        AuditLog.objects.create(
+            actor=request.user,
+            action="account_approved",
+            detail=f"{profile.user.email} created and linked as {priest}"
+                   + (f" ({profile.claimed_parish})" if profile.claimed_parish else ""),
+        )
+        messages.success(request, f"Created {priest} and approved {profile.user.email}.")
+    elif action == "unlink":
+        priest = getattr(profile.user, "priest", None)
+        if priest:
+            priest.user = None
+            priest.save(update_fields=["user"])
+            AuditLog.objects.create(
+                actor=request.user,
+                action="account_unlinked",
+                detail=f"{profile.user.email} unlinked from {priest} via Sign-ups",
+            )
+        profile.status = AccountProfile.STATUS_PENDING
+        profile.review_note = ""
+        profile.reviewed_by = None
+        profile.reviewed_at = None
+        profile.save()
+        messages.info(request, f"{profile.user.email} was unlinked and returned to Pending approval.")
+        return redirect("signup_list")
     elif action == "reject":
         profile.status = AccountProfile.STATUS_REJECTED
         profile.review_note = request.POST.get("note", "")[:255]

@@ -43,11 +43,28 @@
             {% if status == "pending" %}
             <form method="post" action="{% url 'signup_decide' r.profile.pk %}" class="inline-form">
               {% csrf_token %}
-              <div style="min-width:210px">{{ r.form.priest }}</div>
-              <div><input type="text" name="{{ r.form.note.html_name }}" placeholder="Note (optional)" style="width:150px"></div>
+              <div style="min-width:240px">{{ r.form.priest }}</div>
+              <div><input type="text" name="{{ r.form.note.html_name }}" placeholder="Note (optional)" style="width:140px"></div>
               <button class="btn btn-primary btn-sm" type="submit" name="action" value="approve" data-loading-text="Approving...">Approve &amp; Link</button>
-              <button class="btn btn-danger btn-sm" type="submit" name="action" value="reject" data-loading-text="Rejecting...">Reject</button>
+              <button class="btn btn-soft btn-sm" type="submit" name="action" value="approve_new" formnovalidate data-loading-text="Creating...">Create New &amp; Approve</button>
+              <button class="btn btn-danger btn-sm" type="submit" name="action" value="reject" formnovalidate data-loading-text="Rejecting...">Reject</button>
             </form>
+            {% if not r.has_exact_match %}
+              <div class="small muted" style="margin-top:.3rem;color:var(--amber)">No close match in directory — pick a priest or click <strong>Create New &amp; Approve</strong>.</div>
+            {% endif %}
+            {% elif status == "approved" %}
+              <div class="flex-between" style="gap:.5rem">
+                <div>
+                  <div class="small" style="font-weight:600">{{ r.linked|default:r.profile.review_note|default:"—" }}</div>
+                  {% if r.linked_parishes %}<div class="small muted">{{ r.linked_parishes }}</div>{% endif %}
+                </div>
+                {% if r.linked %}
+                <form method="post" action="{% url 'signup_decide' r.profile.pk %}" style="margin:0">
+                  {% csrf_token %}
+                  <button class="btn btn-sm" type="submit" name="action" value="unlink" data-loading-text="Unlinking...">Unlink &amp; Re-open</button>
+                </form>
+                {% endif %}
+              </div>
             {% else %}
               <span class="small">{{ r.linked|default:r.profile.review_note|default:"—" }}</span>
             {% endif %}
