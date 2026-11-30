@@ -1,6 +1,6 @@
 """Business logic: calculations, carry-forward, and the return lifecycle."""
 from collections import OrderedDict
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.conf import settings
 from django.core.mail import send_mail
@@ -21,6 +21,23 @@ from .models import (
 )
 
 ZERO = Decimal("0.00")
+CENT = Decimal("0.01")
+
+# Income lines that belong to exactly one location column on the sheet (C.C. Central, Tithes: Outstation, ...)
+_CENTRAL_ONLY = {"I02", "I04", "I06", "I08", "I10", "I11"}
+_OUTSTATION_ONLY = {"I03", "I05", "I07", "I09", "I12"}
+_OTHER_ONLY = {"I13"}
+
+
+def line_location_scope(code):
+    """'central' / 'outstation' / 'other' for single-location lines, else 'all'."""
+    if code in _CENTRAL_ONLY:
+        return "central"
+    if code in _OUTSTATION_ONLY:
+        return "outstation"
+    if code in _OTHER_ONLY:
+        return "other"
+    return "all"
 
 
 class ReturnLocked(Exception):
@@ -87,14 +104,7 @@ def build_sheet(ret):
             col_totals[k] += q[k]
         if li.is_levyable:
             levyable += total
-        if li.code in ("I02", "I04", "I06", "I08", "I10", "I11"):
-            location_scope = "central"
-        elif li.code in ("I03", "I05", "I07", "I09", "I12"):
-            location_scope = "outstation"
-        elif li.code == "I13":
-            location_scope = "other"
-        else:
-            location_scope = "all"
+        location_scope = line_location_scope(li.code)
         income_groups.setdefault(li.group, []).append(
             {"line": li, "months": months, "quarter": q, "total": total, "notes": notes, "location_scope": location_scope}
         )
@@ -127,7 +137,7 @@ def build_sheet(ret):
         "surplus": total_income - total_expenditure,
         "levyable_income": levyable,
         "levy_rate": rate,
-        "levy_due": (levyable * rate).quantize(Decimal("0.01")),
+        "levy_due": (levyable * rate).quantize(CENT, rounding=ROUND_HALF_UP),
         "income_columns": col_totals,
     }
     return {
@@ -435,9 +445,34 @@ def quarter_month_for_date(period, entry_date):
     return 3
 
 
+def log_column(line_item, location):
+    """Which sheet column a logged amount belongs to (single-location lines ignore the form's location)."""
+    if line_item.kind != LineItem.KIND_INCOME:
+        return "amount"
+    scope = line_location_scope(line_item.code)
+    if scope != "all":
+        return scope
+    if location == ParishLogEntry.LOC_OUTSTATION:
+        return "outstation"
+    if location == ParishLogEntry.LOC_OTHER:
+        return "other"
+    return "central"
+
+
+def log_delta(entry, sign=1):
+    """(cell_key, {column: signed_amount}) describing how one log entry changes its sheet cell."""
+    qm = quarter_month_for_date(entry.period, entry.entry_date)
+    return (entry.line_item_id, qm), {log_column(entry.line_item, entry.location): sign * entry.amount}
+
+
 @transaction.atomic
-def sync_logs_to_return(parish, period, user, affected_keys=None):
-    """Aggregate ParishLogEntry rows into the draft QuarterlyReturn's Income/Expense entries."""
+def sync_logs_to_return(parish, period, user, affected_keys=None, deltas=None):
+    """Push Quick Log entries into the draft return.
+
+    deltas: {(line_id, month): {column: signed_amount}} for the log entry just added/removed. Only those cells
+    are recomputed, and any manual correction the priest made on the quarterly sheet (sheet value minus the
+    previous log total) is preserved. Without deltas every logged cell is rebuilt from the logs.
+    """
     ret = get_or_start_return(parish, period, user)
     if not ret.is_editable:
         return ret
@@ -451,53 +486,56 @@ def sync_logs_to_return(parish, period, user, affected_keys=None):
         qm = quarter_month_for_date(period, entry.entry_date)
         grouped.setdefault((entry.line_item_id, qm), []).append(entry)
 
-    keys_to_sync = set(grouped.keys())
-    if affected_keys:
-        keys_to_sync.update(affected_keys)
+    if deltas is not None:
+        keys_to_sync = set(deltas.keys())
+    else:
+        keys_to_sync = set(grouped.keys())
+        if affected_keys:
+            keys_to_sync.update(affected_keys)
+    deltas = deltas or {}
 
     lines = LineItem.objects.in_bulk([k[0] for k in keys_to_sync])
-    for line_id, qm in keys_to_sync:
+    for key in keys_to_sync:
+        line_id, qm = key
         li = lines.get(line_id)
         if not li:
             continue
-        bucket = grouped.get((line_id, qm), [])
-        if li.kind == LineItem.KIND_INCOME:
-            if not bucket:
-                IncomeEntry.objects.filter(ret=ret, line=li, month=qm).delete()
-                continue
-            c = o = x = ZERO
-            masses = 0
-            notes = []
-            for e in bucket:
-                if e.location == ParishLogEntry.LOC_OUTSTATION:
-                    o += e.amount
-                elif e.location == ParishLogEntry.LOC_OTHER:
-                    x += e.amount
-                else:
-                    c += e.amount
-                if e.mass_count:
-                    masses += e.mass_count
+        bucket = grouped.get(key, [])
+        delta = deltas.get(key, {})
+        is_income = li.kind == LineItem.KIND_INCOME
+        cols = {"central": ZERO, "outstation": ZERO, "other": ZERO} if is_income else {"amount": ZERO}
+        masses = 0
+        notes = []
+        for e in bucket:
+            cols[log_column(li, e.location)] += e.amount
+            if is_income and e.mass_count:
+                masses += e.mass_count
+            if is_income:
                 if e.note:
                     notes.append(e.note)
-            note_parts = ([f"{masses} Masses"] if masses else []) + notes
-            obj, _ = IncomeEntry.objects.get_or_create(ret=ret, line=li, month=qm)
-            obj.central, obj.outstation, obj.other = c, o, x
-            obj.note = "; ".join(note_parts)[:255]
-            obj.save()
-        else:
-            if not bucket:
-                ExpenseEntry.objects.filter(ret=ret, line=li, month=qm).delete()
-                continue
-            amt = sum((e.amount for e in bucket), ZERO)
-            notes = []
-            for e in bucket:
+            elif e.custom_expense or e.note:
                 prefix = f"{e.custom_expense.name}: " if e.custom_expense else ""
-                if prefix or e.note:
-                    notes.append(f"{prefix}{e.note}".strip(": "))
-            obj, _ = ExpenseEntry.objects.get_or_create(ret=ret, line=li, month=qm)
-            obj.amount = amt
-            obj.note = "; ".join(notes)[:255]
-            obj.save()
+                notes.append(f"{prefix}{e.note}".strip(": "))
+
+        model = IncomeEntry if is_income else ExpenseEntry
+        obj = model.objects.filter(ret=ret, line=li, month=qm).first()
+        if delta:
+            for col in cols:
+                previous_logs = cols[col] - delta.get(col, ZERO)
+                current = getattr(obj, col) if obj else ZERO
+                cols[col] = max(ZERO, cols[col] + (current - previous_logs))   # keep manual correction
+
+        note_parts = ([f"{masses} Masses"] if masses else []) + notes
+        note = "; ".join(note_parts)[:255] if bucket else (obj.note if obj else "")
+        if all(v == ZERO for v in cols.values()) and not note:
+            if obj:
+                obj.delete()
+            continue
+        obj = obj or model(ret=ret, line=li, month=qm)
+        for col, value in cols.items():
+            setattr(obj, col, value)
+        obj.note = note
+        obj.save()
 
     refresh_totals(ret)
     return ret

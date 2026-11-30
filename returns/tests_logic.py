@@ -1,0 +1,275 @@
+"""Independent verification of calculations, 25% levy, waivers, draft saving, submission and carry-forward."""
+import datetime
+import re
+from decimal import Decimal
+from unittest import mock
+
+from django.contrib.auth import get_user_model
+from django.core.management import call_command
+from django.test import TestCase
+from django.urls import reverse
+
+from directory.models import Assignment, Deanery, Parish, Priest
+from returns import services
+from returns.models import (
+    LevyPayment, LineItem, ParishLogEntry, QuarterlyReturn, ReportingPeriod,
+)
+
+User = get_user_model()
+D = Decimal
+
+
+class LogicBase(TestCase):
+    def setUp(self):
+        call_command("load_pink_sheet")
+        dean = Deanery.objects.create(name="Test Deanery", order=1)
+        self.parish = Parish.objects.create(name="St Test", deanery=dean)
+        self.user = User.objects.create_user("pp@example.com", "pp@example.com", "pass12345")
+        self.admin = User.objects.create_user("ad@example.com", "ad@example.com", "pass12345", is_staff=True)
+        priest = Priest.objects.create(title="Fr.", full_name="Test Priest", user=self.user)
+        Assignment.objects.create(priest=priest, parish=self.parish,
+                                  role=Assignment.ROLE_PARISH_PRIEST, start_date=datetime.date(2025, 1, 1))
+        self.q1 = ReportingPeriod.objects.create(year=2026, quarter=1, due_date=datetime.date(2026, 4, 30),
+                                                 levy_rate=D("0.25"), is_open=True)
+        self.q2 = ReportingPeriod.objects.create(year=2026, quarter=2, due_date=datetime.date(2026, 7, 30),
+                                                 levy_rate=D("0.25"), is_open=True)
+
+    def line(self, code):
+        return LineItem.objects.get(code=code)
+
+
+class CalculationTests(LogicBase):
+    def test_totals_columns_months_and_levy(self):
+        cc_c, cc_o = self.line("I02"), self.line("I03")          # levyable
+        thanks = self.line("I06")                                  # levyable
+        donations, epiphany = self.line("I34"), self.line("IM01")  # NOT levyable
+        rent, gas = self.line("E02"), self.line("E07")
+        ret = services.get_or_start_return(self.parish, self.q1, self.user)
+        services.save_entries(ret, {
+            "opening_balance": "5,000.00",
+            f"inc-{cc_c.id}-1-c": "100000", f"inc-{cc_c.id}-2-c": "50,000.50",
+            f"inc-{cc_o.id}-3-o": "20000",
+            f"inc-{thanks.id}-1-c": "10000", f"inc-{thanks.id}-1-o": "5000", f"inc-{thanks.id}-1-x": "1000",
+            f"inc-{donations.id}-1-c": "70000",
+            f"inc-{epiphany.id}-2-c": "30000",
+            f"exp-{rent.id}-1-a": "40000", f"exp-{gas.id}-3-a": "2,500.25",
+        }, self.user)
+        ret.refresh_from_db()
+        levyable = D("100000") + D("50000.50") + D("20000") + D("16000")      # 186,000.50
+        income = levyable + D("70000") + D("30000")                            # 286,000.50
+        expense = D("42500.25")
+        self.assertEqual(ret.levyable_income, levyable)
+        self.assertEqual(ret.total_income, income)
+        self.assertEqual(ret.total_expenditure, expense)
+        self.assertEqual(ret.closing_balance, D("5000") + income - expense)    # 248,500.25
+        self.assertEqual(ret.levy_due, D("46500.13"))                          # 46,500.125 rounds half-up like Excel
+        sheet = services.build_sheet(ret)
+        self.assertEqual(sheet["summary"]["levy_due"], ret.levy_due)
+        self.assertEqual(sheet["month_income"][0], D("100000") + D("16000") + D("70000"))
+        self.assertEqual(sheet["month_income"][1], D("50000.50") + D("30000"))
+        self.assertEqual(sheet["month_income"][2], D("20000"))
+        self.assertEqual(sheet["summary"]["income_columns"]["other"], D("1000"))
+
+    def test_rounding_and_exact_quarter(self):
+        cc = self.line("I02")
+        ret = services.get_or_start_return(self.parish, self.q1, self.user)
+        services.save_entries(ret, {f"inc-{cc.id}-1-c": "100000.33"}, self.user)
+        ret.refresh_from_db()
+        self.assertEqual(ret.levy_due, D("25000.08"))   # 25,000.0825 -> 25,000.08
+
+    def test_waivers_payments_and_outstanding(self):
+        cc = self.line("I02")
+        ret = services.get_or_start_return(self.parish, self.q1, self.user)
+        services.save_entries(ret, {f"inc-{cc.id}-1-c": "200000"}, self.user)   # levy due 50,000
+        ret.refresh_from_db()
+        self.assertEqual(ret.levy_due, D("50000.00"))
+        self.assertEqual(ret.net_levy, D("50000.00"))
+
+        services.set_waiver(ret, self.admin, QuarterlyReturn.WAIVER_FULL, "0", "Hardship")
+        self.assertEqual((ret.waiver_amount, ret.net_levy), (D("50000.00"), D("0.00")))
+        services.set_waiver(ret, self.admin, QuarterlyReturn.WAIVER_AMOUNT, "999999", "Over")
+        self.assertEqual(ret.waiver_amount, D("50000.00"))                     # capped at due
+        services.set_waiver(ret, self.admin, QuarterlyReturn.WAIVER_AMOUNT, "10000", "Part")
+        self.assertEqual(ret.net_levy, D("40000.00"))
+        services.set_waiver(ret, self.admin, QuarterlyReturn.WAIVER_PERCENT, "50", "Half")
+        self.assertEqual((ret.waiver_amount, ret.net_levy), (D("25000.00"), D("25000.00")))
+        with self.assertRaises(ValueError):
+            services.set_waiver(ret, self.admin, QuarterlyReturn.WAIVER_PERCENT, "101", "x")
+        with self.assertRaises(ValueError):
+            services.set_waiver(ret, self.admin, QuarterlyReturn.WAIVER_AMOUNT, "100", "")   # reason required
+
+        LevyPayment.objects.create(ret=ret, amount=D("10000"))
+        LevyPayment.objects.create(ret=ret, amount=D("5000.50"))
+        ret = QuarterlyReturn.objects.get(pk=ret.pk)
+        self.assertEqual(ret.amount_paid, D("15000.50"))
+        self.assertEqual(ret.levy_outstanding, D("9999.50"))
+
+    def test_invalid_amounts_rejected_and_nothing_saved(self):
+        cc = self.line("I02")
+        ret = services.get_or_start_return(self.parish, self.q1, self.user)
+        with self.assertRaises(ValueError):
+            services.save_entries(ret, {f"inc-{cc.id}-1-c": "abc"}, self.user)
+        with self.assertRaises(ValueError):
+            services.save_entries(ret, {f"inc-{cc.id}-1-c": "-5"}, self.user)
+        self.assertEqual(ret.income_entries.count(), 0)
+
+    def test_clearing_a_cell_removes_the_entry(self):
+        cc = self.line("I02")
+        ret = services.get_or_start_return(self.parish, self.q1, self.user)
+        services.save_entries(ret, {f"inc-{cc.id}-1-c": "1000"}, self.user)
+        services.save_entries(ret, {f"inc-{cc.id}-1-c": ""}, self.user)
+        ret.refresh_from_db()
+        self.assertEqual(ret.total_income, D("0.00"))
+        self.assertEqual(ret.income_entries.count(), 0)
+
+
+class DraftSubmitViewTests(LogicBase):
+    """Exercise the real HTTP flow a priest uses."""
+
+    def edit_url(self, period=None):
+        return reverse("return_edit", args=[self.parish.pk, (period or self.q1).pk])
+
+    def test_draft_save_roundtrip_has_no_commas_in_inputs(self):
+        cc = self.line("I02")
+        self.client.force_login(self.user)
+        self.client.get(self.edit_url())
+        r = self.client.post(self.edit_url(), {
+            "tab": "income", "action": "save", "opening_balance": "0",
+            f"inc-{cc.id}-1-c": "1234567.50",
+        })
+        self.assertEqual(r.status_code, 302)
+        ret = QuarterlyReturn.objects.get(parish=self.parish, period=self.q1)
+        self.assertEqual(ret.status, QuarterlyReturn.STATUS_DRAFT)
+        self.assertEqual(ret.total_income, D("1234567.50"))
+        html = self.client.get(self.edit_url()).content.decode()
+        # number inputs must hold plain decimals; a thousands separator would blank the field and wipe data on next save
+        m = re.search(r'name="inc-%d-1-c"\s+value="([^"]*)"' % cc.id, html)
+        self.assertIsNotNone(m)
+        self.assertEqual(m.group(1), "1234567.50")
+        # re-saving the page as rendered must not change anything
+        self.client.post(self.edit_url(), {"tab": "income", "action": "save", "opening_balance": "0",
+                                          f"inc-{cc.id}-1-c": m.group(1)})
+        ret.refresh_from_db()
+        self.assertEqual(ret.total_income, D("1234567.50"))
+
+    def test_submission_rules_via_view(self):
+        cc = self.line("I02")
+        self.client.force_login(self.user)
+        body = {"tab": "summary", "action": "submit", f"inc-{cc.id}-1-c": "100000", "opening_balance": "0"}
+
+        # 1) before quarter end -> refused, saved as draft
+        with mock.patch("returns.views.timezone.localdate", return_value=datetime.date(2026, 3, 15)):
+            self.client.post(self.edit_url(), {**body, "confirm": "yes"})
+        ret = QuarterlyReturn.objects.get(parish=self.parish, period=self.q1)
+        self.assertEqual(ret.status, QuarterlyReturn.STATUS_DRAFT)
+        self.assertEqual(ret.total_income, D("100000.00"))      # draft was still saved
+
+        # 2) after quarter end but without confirm tick -> refused
+        with mock.patch("returns.views.timezone.localdate", return_value=datetime.date(2026, 4, 5)):
+            self.client.post(self.edit_url(), body)
+        ret.refresh_from_db()
+        self.assertEqual(ret.status, QuarterlyReturn.STATUS_DRAFT)
+
+        # 3) after quarter end with confirm -> submitted & locked
+        with mock.patch("returns.views.timezone.localdate", return_value=datetime.date(2026, 4, 5)):
+            r = self.client.post(self.edit_url(), {**body, "confirm": "yes"})
+        ret.refresh_from_db()
+        self.assertEqual(ret.status, QuarterlyReturn.STATUS_SUBMITTED)
+        self.assertEqual(ret.levy_due, D("25000.00"))
+        self.assertIsNotNone(ret.submitted_at)
+
+        # 4) further edits are blocked and do not change data
+        self.client.post(self.edit_url(), {"tab": "income", "action": "save", f"inc-{cc.id}-1-c": "1"})
+        ret.refresh_from_db()
+        self.assertEqual(ret.total_income, D("100000.00"))
+        # priest cannot approve; chancery can
+        self.assertEqual(ret.status, QuarterlyReturn.STATUS_SUBMITTED)
+        self.client.force_login(self.admin)
+        self.client.post(reverse("return_accept", args=[ret.pk]))
+        ret.refresh_from_db()
+        self.assertEqual(ret.status, QuarterlyReturn.STATUS_ACCEPTED)
+
+    def test_non_head_assistant_cannot_submit(self):
+        cc = self.line("I02")
+        asst_user = User.objects.create_user("as@example.com", "as@example.com", "pass12345")
+        asst = Priest.objects.create(title="Fr.", full_name="Assistant", user=asst_user)
+        Assignment.objects.create(priest=asst, parish=self.parish,
+                                  role=Assignment.ROLE_ASSISTANT, start_date=datetime.date(2025, 1, 1))
+        self.client.force_login(asst_user)
+        with mock.patch("returns.views.timezone.localdate", return_value=datetime.date(2026, 4, 5)):
+            self.client.post(self.edit_url(), {"tab": "summary", "action": "submit", "confirm": "yes",
+                                               f"inc-{cc.id}-1-c": "500", "opening_balance": "0"})
+        ret = QuarterlyReturn.objects.get(parish=self.parish, period=self.q1)
+        self.assertEqual(ret.status, QuarterlyReturn.STATUS_DRAFT)
+        self.assertEqual(ret.total_income, D("500.00"))   # draft saved, not submitted
+
+
+class CarryForwardTests(LogicBase):
+    def test_carry_forward_follows_submit_unlock_and_resubmit(self):
+        cc, rent = self.line("I02"), self.line("E02")
+        ret = services.get_or_start_return(self.parish, self.q1, self.user)
+        services.save_entries(ret, {"opening_balance": "1000", f"inc-{cc.id}-1-c": "10000",
+                                    f"exp-{rent.id}-1-a": "4000"}, self.user)
+        services.submit_return(ret, self.user)
+        q2 = services.get_or_start_return(self.parish, self.q2, self.user)
+        self.assertTrue(q2.opening_balance_carried)
+        self.assertEqual(q2.opening_balance, D("7000.00"))        # 1000 + 10000 - 4000
+
+        # Unfiled previous quarter must NOT carry forward
+        services.unlock_return(ret, self.admin, "Fix")
+        q2 = services.get_or_start_return(self.parish, self.q2, self.user)
+        self.assertFalse(q2.opening_balance_carried)
+
+        # Resubmit with a corrected figure -> Q2 draft opening balance and closing update
+        ret.refresh_from_db()
+        services.save_entries(ret, {f"inc-{cc.id}-1-c": "12000"}, self.user)
+        services.submit_return(ret, self.user)
+        q2.refresh_from_db()
+        self.assertTrue(q2.opening_balance_carried)
+        self.assertEqual(q2.opening_balance, D("9000.00"))        # 1000 + 12000 - 4000
+        self.assertEqual(q2.closing_balance, D("9000.00"))
+
+
+class LogToSheetTests(LogicBase):
+    def post_log(self, **data):
+        self.client.force_login(self.user)
+        base = {"tab": "collections", "period_id": self.q1.pk, "entry_date": "2026-02-10", "location": "central"}
+        base.update(data)
+        with mock.patch("returns.views.timezone.localdate", return_value=datetime.date(2026, 2, 10)):
+            return self.client.post(reverse("parish_log", args=[self.parish.pk]), base)
+
+    def test_logs_sum_into_sheet_and_levy_and_deletion_reverses(self):
+        self.post_log(amount="30,000", collection_key="cc")
+        self.post_log(amount="20,000", collection_key="cc")
+        self.post_log(amount="5,000", collection_key="donations")        # not levyable
+        ret = QuarterlyReturn.objects.get(parish=self.parish, period=self.q1)
+        self.assertEqual(ret.total_income, D("55000.00"))
+        self.assertEqual(ret.levy_due, D("12500.00"))                    # only the 50,000 C.C. is levyable
+        entry = ParishLogEntry.objects.get(parish=self.parish, line_item__code="I02", amount=D("30000"))
+        self.client.post(reverse("parish_log_delete", args=[self.parish.pk, entry.pk]))
+        ret.refresh_from_db()
+        self.assertEqual(ret.total_income, D("25000.00"))     # 20,000 C.C. + 5,000 donation
+        self.assertEqual(ret.levy_due, D("5000.00"))          # 25% of the remaining 20,000 C.C.
+
+    def test_fixed_scope_lines_show_amount_in_their_visible_column(self):
+        """Amounts logged against a single-location line must land in the column the Quarterly sheet displays."""
+        self.post_log(amount="1,000", collection_key="harvest_children", location="outstation")   # I11 (central row)
+        self.post_log(amount="2,000", collection_key="harvest_inst", location="central")           # I13 (other row)
+        self.post_log(amount="3,000", collection_key="cc", location="other")                       # I02 (central row)
+        ret = QuarterlyReturn.objects.get(parish=self.parish, period=self.q1)
+        sheet = services.build_sheet(ret)
+        rows = {r["line"].code: r for rows in sheet["income_groups"].values() for r in rows}
+        self.assertEqual(rows["I11"]["quarter"]["central"], D("1000.00"))
+        self.assertEqual(rows["I13"]["quarter"]["other"], D("2000.00"))
+        self.assertEqual(rows["I02"]["quarter"]["central"], D("3000.00"))
+        self.assertEqual(ret.total_income, D("6000.00"))
+
+    def test_manual_sheet_edit_survives_a_later_log_entry(self):
+        """Priest verifies/edits the quarterly figure, then logs one more item: the edit must not be lost."""
+        self.post_log(amount="50,000", collection_key="cc")
+        ret = QuarterlyReturn.objects.get(parish=self.parish, period=self.q1)
+        cc = self.line("I02")
+        services.save_entries(ret, {f"inc-{cc.id}-2-c": "60000"}, self.user)      # Feb slot: manual correction +10,000
+        self.post_log(amount="5,000", collection_key="cc")
+        ret.refresh_from_db()
+        self.assertEqual(ret.total_income, D("65000.00"))                          # 60,000 + new 5,000

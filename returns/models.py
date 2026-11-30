@@ -1,5 +1,5 @@
 import datetime
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
@@ -209,7 +209,7 @@ class QuarterlyReturn(models.Model):
             return min(self.waiver_value, due)
         if self.waiver_type == self.WAIVER_PERCENT:
             pct = min(max(self.waiver_value, Decimal(0)), Decimal(100))
-            return (due * pct / Decimal(100)).quantize(Decimal("0.01"))
+            return (due * pct / Decimal(100)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         return Decimal("0.00")
 
     @property

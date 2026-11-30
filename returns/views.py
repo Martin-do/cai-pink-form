@@ -255,7 +255,7 @@ def parish_log(request, parish_id):
             messages.error(request, "Please select a valid category.")
             return redirect(f"{request.path}?tab={tab}&period={period.pk}")
 
-        ParishLogEntry.objects.create(
+        new_entry = ParishLogEntry.objects.create(
             parish=parish,
             period=period,
             tab=tab,
@@ -268,7 +268,8 @@ def parish_log(request, parish_id):
             note=note,
             logged_by=request.user,
         )
-        services.sync_logs_to_return(parish, period, request.user)
+        key, change = services.log_delta(new_entry)
+        services.sync_logs_to_return(parish, period, request.user, deltas={key: change})
         messages.success(request, f"Logged ₦{amount:,.2f} and auto-collated into {period}.")
         return redirect(f"{request.path}?tab={tab}&period={period.pk}")
 
@@ -321,12 +322,11 @@ def parish_log_delete(request, parish_id, entry_id):
         messages.error(request, "Cannot delete logs once the return has been submitted to Chancery.")
         return redirect("parish_log", parish_id=parish.pk)
 
-    qm = services.quarter_month_for_date(entry.period, entry.entry_date)
-    affected = {(entry.line_item_id, qm)}
+    key, change = services.log_delta(entry, sign=-1)
     period = entry.period
     tab = entry.tab
     entry.delete()
-    services.sync_logs_to_return(parish, period, request.user, affected_keys=affected)
+    services.sync_logs_to_return(parish, period, request.user, deltas={key: change})
     messages.info(request, "Log entry removed and quarterly totals updated.")
     return redirect(f"/portal/parish/{parish.pk}/log/?tab={tab}&period={period.pk}")
 
