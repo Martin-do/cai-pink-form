@@ -13,7 +13,7 @@ from django.utils import timezone
 from openpyxl.styles import Alignment, Font, PatternFill
 from xhtml2pdf import pisa
 
-from directory.access import approved_required, can_view_parish, chancery_required
+from directory.access import approved_required, can_edit_parish, can_view_parish, chancery_required
 from directory.models import Parish
 
 from . import services
@@ -62,6 +62,8 @@ def export_return_pdf(request, pk):
     )
     if not can_view_parish(request.user, ret.parish):
         raise PermissionDenied
+    if ret.status == QuarterlyReturn.STATUS_DRAFT and not can_edit_parish(request.user, ret.parish):
+        raise PermissionDenied("Draft returns are private to the parish until submitted.")
     sheet = services.build_sheet(ret)
     mandatory_rows = [
         r for r in sheet["income_groups"].get("Mandatory Collections", []) if r["total"] or r["notes"]
@@ -119,6 +121,8 @@ def export_return_xlsx(request, pk):
     )
     if not can_view_parish(request.user, ret.parish):
         raise PermissionDenied
+    if ret.status == QuarterlyReturn.STATUS_DRAFT and not can_edit_parish(request.user, ret.parish):
+        raise PermissionDenied("Draft returns are private to the parish until submitted.")
     sheet = services.build_sheet(ret)
     wb = openpyxl.Workbook()
     bold = Font(bold=True)
@@ -221,7 +225,9 @@ def export_period_xlsx(request, period_id):
     parishes = Parish.objects.filter(active=True, submits_returns=True).select_related("deanery")
     returns = {
         r.parish_id: r
-        for r in QuarterlyReturn.objects.filter(period=period).prefetch_related("payments")
+        for r in QuarterlyReturn.objects.filter(period=period)
+        .exclude(status=QuarterlyReturn.STATUS_DRAFT)
+        .prefetch_related("payments")
     }
 
     wb = openpyxl.Workbook()

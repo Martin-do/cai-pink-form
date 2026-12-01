@@ -384,7 +384,7 @@ def parish_detail(request, pk):
     return render(request, "chancery/parish_detail.html", {
         "parish": parish, "form": form,
         "assignments": parish.assignments.select_related("priest").order_by("-start_date"),
-        "returns": parish.returns.select_related("period").order_by("-period__year", "-period__quarter"),
+        "returns": parish.returns.exclude(status="draft").select_related("period").order_by("-period__year", "-period__quarter"),
         "end_form": EndAssignmentForm(),
     })
 

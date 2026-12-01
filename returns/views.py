@@ -156,6 +156,8 @@ def return_detail(request, pk):
     ret = get_object_or_404(QuarterlyReturn.objects.select_related("parish", "period", "parish__deanery"), pk=pk)
     if not can_view_parish(request.user, ret.parish):
         raise PermissionDenied("You do not have access to this parish's returns.")
+    if ret.status == QuarterlyReturn.STATUS_DRAFT and not can_edit_parish(request.user, ret.parish):
+        raise PermissionDenied("Draft returns are private to the parish until submitted.")
     sheet = services.build_sheet(ret)
     mandatory_rows = [
         r for r in sheet["income_groups"].get("Mandatory Collections", []) if r["total"] or r["notes"]
@@ -256,6 +258,8 @@ def parish_history(request, parish_id):
     if not can_view_parish(request.user, parish):
         raise PermissionDenied
     returns = parish.returns.select_related("period").order_by("-period__year", "-period__quarter")
+    if not can_edit_parish(request.user, parish):
+        returns = returns.exclude(status=QuarterlyReturn.STATUS_DRAFT)
     return render(request, "returns/history.html", {"parish": parish, "returns": returns})
 
 

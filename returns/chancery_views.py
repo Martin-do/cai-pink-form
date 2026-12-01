@@ -77,7 +77,11 @@ def chancery_dashboard(request):
 
     returns_by_parish = {}
     if period:
-        qs = QuarterlyReturn.objects.filter(period=period).prefetch_related("payments")
+        qs = (
+            QuarterlyReturn.objects.filter(period=period)
+            .exclude(status=QuarterlyReturn.STATUS_DRAFT)
+            .prefetch_related("payments")
+        )
         returns_by_parish = {r.parish_id: r for r in qs}
 
     rows = []
@@ -220,6 +224,7 @@ def annual_summary(request):
 
     returns = (
         QuarterlyReturn.objects.filter(period__year=year)
+        .exclude(status=QuarterlyReturn.STATUS_DRAFT)
         .select_related("period")
         .prefetch_related("payments")
     )
@@ -795,7 +800,9 @@ def announcement_push(request):
     if period and parishes:
         ret_map = {
             r.parish_id: r
-            for r in QuarterlyReturn.objects.filter(period=period, parish__in=parishes).prefetch_related("payments")
+            for r in QuarterlyReturn.objects.filter(period=period, parish__in=parishes)
+            .exclude(status=QuarterlyReturn.STATUS_DRAFT)
+            .prefetch_related("payments")
         }
 
     sent_count = 0

@@ -504,6 +504,9 @@ class LogToSheetTests(LogicBase):
             submitted_at=timezone.now() - datetime.timedelta(minutes=5)
         )
 
+        cc = LineItem.objects.get(code="I02")
+        r_draft = services.get_or_start_return(self.parish, self.q1, self.user)
+        services.save_entries(r_draft, {"opening_balance": "0", f"inc-{cc.id}-1-c": "500000"}, self.user)
         services.get_or_start_return(p_draft, self.q1, self.user)
 
         self.client.force_login(self.admin)
@@ -511,9 +514,24 @@ class LogToSheetTests(LogicBase):
         self.assertEqual(resp.status_code, 200)
         ordered_names = [row["parish"].name for row in resp.context["rows"]]
         self.assertEqual(len(ordered_names), 15)
-        self.assertEqual(ordered_names[:3], ["Zz Newer Parish", "Aa Older Parish", "Mm Draft Parish"])
+        self.assertEqual(ordered_names[:2], ["Zz Newer Parish", "Aa Older Parish"])
         self.assertEqual(resp.context["page_obj"].paginator.num_pages, 2)
+        # Drafts must not appear in Chancery totals or dashboard rows
+        self.assertEqual(resp.context["totals"]["income"], D("0.00"))
+        self.assertEqual(resp.context["totals"]["draft"], 0)
+        resp_draft_row = self.client.get(reverse("chancery_dashboard") + f"?period={self.q1.pk}&q=Mm+Draft+Parish")
+        self.assertIsNone(resp_draft_row.context["rows"][0]["ret"])
+        self.assertNotEqual(resp_draft_row.context["rows"][0]["state"], QuarterlyReturn.STATUS_DRAFT)
+        self.assertIn(resp_draft_row.context["rows"][0]["state"], ("not_started", "overdue"))
+
+        # Chancery cannot inspect or export an unsubmitted draft; assigned priest still can
+        self.assertEqual(self.client.get(reverse("return_detail", args=[r_draft.pk])).status_code, 403)
+        self.assertEqual(self.client.get(reverse("return_pdf", args=[r_draft.pk])).status_code, 403)
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.get(reverse("return_detail", args=[r_draft.pk])).status_code, 200)
+        self.assertEqual(self.client.get(reverse("return_pdf", args=[r_draft.pk])).status_code, 200)
 
         # Server-side search finds matching parish even if beyond page 1
+        self.client.force_login(self.admin)
         resp_q = self.client.get(reverse("chancery_dashboard") + f"?period={self.q1.pk}&q=Extra+Parish+14")
         self.assertEqual([r["parish"].name for r in resp_q.context["rows"]], ["Extra Parish 14"])
