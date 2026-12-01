@@ -15,12 +15,23 @@
             <td><strong>{{ p.label }}</strong></td>
             <td>{{ p.due_date|date:"j M Y" }}</td>
             <td>{{ p.levy_percent }}%</td>
-            <td>{% if p.is_open %}<span class="badge badge-submitted">Open</span>{% else %}<span class="badge badge-draft">Closed</span>{% endif %}</td>
+            <td>
+              {% if p.is_open %}<span class="badge badge-submitted">Open</span>{% else %}<span class="badge badge-draft">Closed</span>{% endif %}
+              {% if p.allow_early_submission %}<span class="badge badge-unlocked" style="margin-left:.25rem">Early submit</span>{% endif %}
+            </td>
             <td class="num">
-              <form method="post" action="{% url 'period_toggle' p.pk %}">
-                {% csrf_token %}
-                <button class="btn btn-sm" type="submit" data-loading-text="Updating...">{% if p.is_open %}Close period{% else %}Reopen period{% endif %}</button>
-              </form>
+              <div style="display:inline-flex;gap:.35rem;flex-wrap:wrap;justify-content:flex-end">
+                <form method="post" action="{% url 'period_toggle_early_submit' p.pk %}" style="margin:0">
+                  {% csrf_token %}
+                  <button class="btn btn-soft btn-sm" type="submit" data-loading-text="Updating...">
+                    {% if p.allow_early_submission %}Require quarter end{% else %}Allow early submit{% endif %}
+                  </button>
+                </form>
+                <form method="post" action="{% url 'period_toggle' p.pk %}" style="margin:0">
+                  {% csrf_token %}
+                  <button class="btn btn-sm" type="submit" data-loading-text="Updating...">{% if p.is_open %}Close period{% else %}Reopen period{% endif %}</button>
+                </form>
+              </div>
             </td>
           </tr>
           {% endfor %}
@@ -29,16 +40,27 @@
     </div>
     <div class="mobile-card-list">
       {% for p in periods %}
-      <div class="mobile-row-item">
-        <div class="mobile-row-main">
-          <div class="mobile-row-title">{{ p.label }}</div>
-          <div class="mobile-row-meta">Due {{ p.due_date|date:"j M Y" }} &middot; {{ p.levy_percent }}%</div>
+      <div class="mobile-card">
+        <div class="mobile-card-top">
+          <div>
+            <strong>{{ p.label }}</strong>
+            <div class="small muted">Due {{ p.due_date|date:"j M Y" }} &middot; {{ p.levy_percent }}%</div>
+          </div>
+          <div style="display:flex;gap:.25rem;flex-wrap:wrap;justify-content:flex-end">
+            {% if p.is_open %}<span class="badge badge-submitted">Open</span>{% else %}<span class="badge badge-draft">Closed</span>{% endif %}
+            {% if p.allow_early_submission %}<span class="badge badge-unlocked">Early</span>{% endif %}
+          </div>
         </div>
-        <div class="mobile-row-right">
-          {% if p.is_open %}<span class="badge badge-submitted">Open</span>{% else %}<span class="badge badge-draft">Closed</span>{% endif %}
-          <form method="post" action="{% url 'period_toggle' p.pk %}" style="margin:0">
+        <div style="display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.35rem">
+          <form method="post" action="{% url 'period_toggle_early_submit' p.pk %}" style="flex:1;margin:0">
             {% csrf_token %}
-            <button class="btn btn-sm" type="submit" data-loading-text="Updating...">{% if p.is_open %}Close{% else %}Reopen{% endif %}</button>
+            <button class="btn btn-soft btn-block btn-sm" type="submit" data-loading-text="Updating...">
+              {% if p.allow_early_submission %}Require end{% else %}Allow early{% endif %}
+            </button>
+          </form>
+          <form method="post" action="{% url 'period_toggle' p.pk %}" style="flex:1;margin:0">
+            {% csrf_token %}
+            <button class="btn btn-block btn-sm" type="submit" data-loading-text="Updating...">{% if p.is_open %}Close{% else %}Reopen{% endif %}</button>
           </form>
         </div>
       </div>

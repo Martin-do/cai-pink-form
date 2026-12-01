@@ -33,5 +33,6 @@ urlpatterns = [
     path("chancery/returns/<int:pk>/payment/", chancery_views.return_payment, name="return_payment"),
     path("chancery/periods/", chancery_views.period_list, name="period_list"),
     path("chancery/periods/<int:pk>/toggle/", chancery_views.period_toggle, name="period_toggle"),
+    path("chancery/periods/<int:pk>/early-submit/", chancery_views.period_toggle_early_submit, name="period_toggle_early_submit"),
     path("chancery/line-items/", chancery_views.line_items, name="line_items"),
 ]

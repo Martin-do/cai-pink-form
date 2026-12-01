@@ -41,6 +41,23 @@
         </div>
       {% endif %}
 
+      {% if ret and period %}
+      <div class="quarter-live-strip">
+        <div>
+          <span class="quarter-strip-label">Quarter Income</span>
+          <strong>{{ CURRENCY }}{{ ret.total_income|floatformat:0|intcomma }}</strong>
+        </div>
+        <div>
+          <span class="quarter-strip-label">Expenses</span>
+          <strong>{{ CURRENCY }}{{ ret.total_expenditure|floatformat:0|intcomma }}</strong>
+        </div>
+        <div>
+          <span class="quarter-strip-label">Expected {{ period.levy_percent }}%</span>
+          <strong style="color:var(--rose-700)">{{ CURRENCY }}{{ ret.levy_due|floatformat:2|intcomma }}</strong>
+        </div>
+      </div>
+      {% endif %}
+
       <form method="post">
         {% csrf_token %}
         <input type="hidden" name="tab" value="{{ tab }}">
@@ -49,7 +66,7 @@
         {% if tab == "collections" %}
           <div class="form-row">
             <label for="id_collection_key">Collection Category</label>
-            <select id="id_collection_key" name="collection_key" required>
+            <select id="id_collection_key" name="collection_key" required data-searchable-select data-search-placeholder="Search collection category...">
               {% for key, label, _ in collection_categories %}
                 <option value="{{ key }}">{{ label }}</option>
               {% endfor %}
@@ -70,7 +87,7 @@
                 + Add Custom Expense
               </button>
             </div>
-            <select id="id_expense_target" name="expense_target" required>
+            <select id="id_expense_target" name="expense_target" required data-searchable-select data-search-placeholder="Search expense category...">
               {% if custom_expenses %}
                 <optgroup label="Your Custom Parish Expenses">
                   {% for ce in custom_expenses %}
@@ -93,7 +110,7 @@
         {% elif tab == "mandatory" %}
           <div class="form-row">
             <label for="id_mandatory_line">Mandatory Collection</label>
-            <select id="id_mandatory_line" name="mandatory_line_id" required>
+            <select id="id_mandatory_line" name="mandatory_line_id" required data-searchable-select data-search-placeholder="Search mandatory collection...">
               {% if mandatory_schedules %}
                 <optgroup label="Scheduled for {{ period.year|default:today.year }}">
                   {% for s in mandatory_schedules %}
@@ -145,8 +162,11 @@
 
         <div class="form-row">
           <label for="id_amount">Amount ({{ CURRENCY }})</label>
-          <input id="id_amount" class="amount-input-lg" type="text" inputmode="decimal" name="amount" data-auto-comma required
-                 placeholder="e.g. 185,000">
+          <div class="amount-input-wrap">
+            <span class="amount-currency-prefix">{{ CURRENCY }}</span>
+            <input id="id_amount" class="amount-input-lg" type="text" inputmode="decimal" name="amount" data-auto-comma required
+                   placeholder="185,000">
+          </div>
         </div>
 
         <div class="form-row">
@@ -183,7 +203,7 @@
           </div>
           <div class="form-row" style="margin-bottom:0">
             <label for="id_custom_exp_line">Map to Default Sheet Category</label>
-            <select id="id_custom_exp_line" name="mapped_line_id" required>
+            <select id="id_custom_exp_line" name="mapped_line_id" required data-searchable-select data-search-placeholder="Search sheet category...">
               {% for li in expense_lines %}
                 <option value="{{ li.pk }}">{{ li.group }}: {{ li.label }}</option>
               {% endfor %}

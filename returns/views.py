@@ -72,7 +72,7 @@ def my_dashboard(request):
 
 
 def _can_submit_now(period):
-    return timezone.localdate() >= period.end_date
+    return period.allow_early_submission or timezone.localdate() >= period.end_date
 
 
 @approved_required

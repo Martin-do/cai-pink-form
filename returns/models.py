@@ -59,6 +59,10 @@ class ReportingPeriod(models.Model):
     is_open = models.BooleanField(
         default=True, help_text="Parishes can create and submit returns for open periods."
     )
+    allow_early_submission = models.BooleanField(
+        default=False,
+        help_text="Allow parishes to submit before the quarter ends (for testing or early closure).",
+    )
 
     class Meta:
         ordering = ["-year", "-quarter"]

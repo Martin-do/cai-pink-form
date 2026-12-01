@@ -112,13 +112,25 @@
     set("sum-surplus", totalInc - totalExp);
     set("sum-closing", closing);
     set("sum-levyable", totalLevy);
+    set("sum-levyable-2", totalLevy);
     set("sum-levy", levyDue);
+    set("sum-levy-2", levyDue);
     set("bar-income", totalInc);
     set("bar-expense", totalExp);
     set("bar-levy", levyDue);
   }
 
+  let isDirty = false;
   form.addEventListener("input", (e) => {
+    if (e.target.matches("input.money, #opening-balance-input, #id_prepared_by, #id_remarks")) {
+      isDirty = true;
+    }
     if (e.target.matches("input.money, #opening-balance-input")) recalc();
+  });
+  form.addEventListener("submit", () => { isDirty = false; });
+  window.addEventListener("beforeunload", (e) => {
+    if (!isDirty) return;
+    e.preventDefault();
+    e.returnValue = "";
   });
 })();

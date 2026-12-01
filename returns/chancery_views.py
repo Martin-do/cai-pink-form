@@ -337,6 +337,19 @@ def period_toggle(request, pk):
 
 
 @chancery_required
+@require_POST
+def period_toggle_early_submit(request, pk):
+    p = get_object_or_404(ReportingPeriod, pk=pk)
+    p.allow_early_submission = not p.allow_early_submission
+    p.save(update_fields=["allow_early_submission"])
+    messages.success(
+        request,
+        f"{p.label} early submission is now {'enabled (parishes can submit immediately)' if p.allow_early_submission else 'disabled (requires quarter end)'}.",
+    )
+    return redirect("period_list")
+
+
+@chancery_required
 def line_items(request):
     if request.method == "POST":
         levy_ids = {int(x) for x in request.POST.getlist("levyable")}

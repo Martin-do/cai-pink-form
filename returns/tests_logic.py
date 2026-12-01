@@ -273,3 +273,30 @@ class LogToSheetTests(LogicBase):
         self.post_log(amount="5,000", collection_key="cc")
         ret.refresh_from_db()
         self.assertEqual(ret.total_income, D("65000.00"))                          # 60,000 + new 5,000
+
+    def test_early_submission_toggle_and_rollups_expected_levy(self):
+        q4 = ReportingPeriod.objects.create(
+            year=2026, quarter=4, due_date=datetime.date(2027, 1, 30), levy_rate=D("0.25"), is_open=True
+        )
+        self.post_log(amount="80,000", collection_key="cc", period_id=q4.pk, entry_date="2026-11-15")
+        self.post_log(amount="20,000", collection_key="donations", period_id=q4.pk, entry_date="2026-11-16")
+        rollups = services.build_log_rollups(self.parish, q4)
+        self.assertEqual(rollups["levyable_income"], D("80000.00"))
+        self.assertEqual(rollups["expected_levy"], D("20000.00"))
+
+        # Chancery enables allow_early_submission on Q4 -> priest can submit before Dec 31
+        self.client.force_login(self.admin)
+        self.client.post(reverse("period_toggle_early_submit", args=[q4.pk]))
+        q4.refresh_from_db()
+        self.assertTrue(q4.allow_early_submission)
+
+        self.client.force_login(self.user)
+        cc = self.line("I02")
+        with mock.patch("returns.views.timezone.localdate", return_value=datetime.date(2026, 12, 1)):
+            self.client.post(reverse("return_edit", args=[self.parish.pk, q4.pk]), {
+                "tab": "summary", "action": "submit", "confirm": "yes",
+                "opening_balance": "0", f"inc-{cc.id}-2-c": "80000",
+            })
+        q4_ret = QuarterlyReturn.objects.get(parish=self.parish, period=q4)
+        self.assertEqual(q4_ret.status, QuarterlyReturn.STATUS_SUBMITTED)
+        self.assertEqual(q4_ret.levy_due, D("20000.00"))

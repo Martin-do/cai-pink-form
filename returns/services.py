@@ -554,9 +554,12 @@ def build_log_rollups(parish, period):
     monthly = OrderedDict((m, {"name": name, "income": ZERO, "expense": ZERO, "count": 0})
                           for m, name in zip((1, 2, 3), period.month_names))
     quarterly = OrderedDict()
+    levyable_income = ZERO
 
     for e in logs:
         is_exp = e.line_item.kind == LineItem.KIND_EXPENSE
+        if not is_exp and e.line_item.is_levyable:
+            levyable_income += e.amount
         # Week bucket starting Sunday (or Monday-Sunday)
         days_since_sun = (e.entry_date.weekday() + 1) % 7
         week_start = e.entry_date - dt.timedelta(days=days_since_sun)
@@ -581,6 +584,8 @@ def build_log_rollups(parish, period):
         qrow["total"] += e.amount
         qrow["count"] += 1
 
+    expected_levy = (levyable_income * period.levy_rate).quantize(CENT, rounding=ROUND_HALF_UP)
+
     return {
         "logs": logs,
         "weekly": list(weekly.values()),
@@ -588,6 +593,8 @@ def build_log_rollups(parish, period):
         "quarterly": list(quarterly.values()),
         "total_income": sum((m["income"] for m in monthly.values()), ZERO),
         "total_expense": sum((m["expense"] for m in monthly.values()), ZERO),
+        "levyable_income": levyable_income,
+        "expected_levy": expected_levy,
     }
 
 

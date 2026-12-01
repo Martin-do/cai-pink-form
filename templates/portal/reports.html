@@ -36,7 +36,14 @@
     <div class="kpi-value">{{ CURRENCY }}{{ rollups.total_expense|floatformat:2|intcomma }}</div>
     <div class="kpi-sub hide-mobile">Includes custom expenses</div>
   </div>
-  <div class="kpi-card kpi-span-2">
+  <div class="kpi-card">
+    <div class="kpi-top"><span class="kpi-label">Expected Levy ({{ period.levy_percent }}%)</span></div>
+    <div class="kpi-value" style="color:var(--rose-700)">
+      {{ CURRENCY }}{% if ret %}{{ ret.levy_due|floatformat:2|intcomma }}{% else %}{{ rollups.expected_levy|floatformat:2|intcomma }}{% endif %}
+    </div>
+    <div class="kpi-sub">On {{ CURRENCY }}{% if ret %}{{ ret.levyable_income|floatformat:2|intcomma }}{% else %}{{ rollups.levyable_income|floatformat:2|intcomma }}{% endif %} levyable</div>
+  </div>
+  <div class="kpi-card">
     <div class="kpi-top"><span class="kpi-label">Return Status</span></div>
     <div class="kpi-value" style="font-size:1.05rem">
       {% if ret %}<span class="badge badge-{{ ret.status }}">{{ ret.get_status_display }}</span>{% else %}Not started{% endif %}

@@ -29,7 +29,7 @@ class PeriodForm(forms.ModelForm):
 
     class Meta:
         model = ReportingPeriod
-        fields = ["year", "quarter", "due_date", "is_open"]
+        fields = ["year", "quarter", "due_date", "is_open", "allow_early_submission"]
         widgets = {"due_date": forms.DateInput(attrs={"type": "date"})}
 
     def __init__(self, *args, **kwargs):

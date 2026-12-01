@@ -191,6 +191,7 @@
       boundSelects.add(sel);
       btn.addEventListener("click", function () {
         sel.value = btn.dataset.chipValue;
+        sel.dispatchEvent(new Event("change"));
         syncChips(sel);
       });
     });
@@ -199,6 +200,164 @@
       sel.addEventListener("change", function () { syncChips(sel); });
     });
   }
+
+  // 4c. Type-to-search Category Combobox ([data-searchable-select])
+  document.querySelectorAll("select[data-searchable-select]").forEach(function (sel) {
+    if (sel.dataset.comboReady === "1") return;
+    sel.dataset.comboReady = "1";
+
+    const wrap = document.createElement("div");
+    wrap.className = "combo-wrap";
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "combo-input";
+    input.autocomplete = "off";
+    input.placeholder = sel.dataset.searchPlaceholder || "Type to search...";
+    input.setAttribute("aria-label", input.placeholder);
+
+    const clearBtn = document.createElement("button");
+    clearBtn.type = "button";
+    clearBtn.className = "combo-toggle";
+    clearBtn.setAttribute("aria-label", "Toggle category options");
+    clearBtn.innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>';
+
+    const list = document.createElement("div");
+    list.className = "combo-list";
+
+    sel.parentNode.insertBefore(wrap, sel);
+    wrap.appendChild(input);
+    wrap.appendChild(clearBtn);
+    wrap.appendChild(list);
+    sel.classList.add("combo-native-hidden");
+    sel.tabIndex = -1;
+
+    function getSelectedText() {
+      const opt = sel.options[sel.selectedIndex];
+      return opt ? opt.textContent.trim() : "";
+    }
+    input.value = getSelectedText();
+
+    let flatButtons = [];
+    let focusIdx = -1;
+
+    function buildItems(query) {
+      list.innerHTML = "";
+      flatButtons = [];
+      focusIdx = -1;
+      const q = (query || "").trim().toLowerCase();
+
+      function appendOpt(opt) {
+        if (opt.disabled) return;
+        const label = opt.textContent.trim();
+        if (q && !label.toLowerCase().includes(q)) return;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "combo-opt" + (opt.value === sel.value ? " selected" : "");
+        btn.textContent = label;
+        btn.dataset.value = opt.value;
+        btn.addEventListener("mousedown", function (e) {
+          e.preventDefault();
+          choose(opt.value, label);
+        });
+        list.appendChild(btn);
+        flatButtons.push(btn);
+      }
+
+      Array.from(sel.children).forEach(function (child) {
+        if (child.tagName === "OPTGROUP") {
+          const matches = Array.from(child.children).filter(function (o) {
+            return !o.disabled && (!q || o.textContent.toLowerCase().includes(q));
+          });
+          if (matches.length) {
+            const grp = document.createElement("div");
+            grp.className = "combo-group-label";
+            grp.textContent = child.label;
+            list.appendChild(grp);
+            matches.forEach(appendOpt);
+          }
+        } else if (child.tagName === "OPTION") {
+          appendOpt(child);
+        }
+      });
+
+      if (!flatButtons.length) {
+        const empty = document.createElement("div");
+        empty.className = "combo-empty";
+        empty.textContent = 'No matching category for "' + query + '"';
+        list.appendChild(empty);
+      }
+    }
+
+    function openList(filterQuery) {
+      buildItems(filterQuery);
+      wrap.classList.add("open");
+    }
+
+    function closeList(restoreText) {
+      wrap.classList.remove("open");
+      if (restoreText) input.value = getSelectedText();
+    }
+
+    function choose(val, label) {
+      sel.value = val;
+      input.value = label;
+      closeList(false);
+      sel.dispatchEvent(new Event("change"));
+    }
+
+    input.addEventListener("focus", function () {
+      openList("");
+      input.select();
+    });
+    input.addEventListener("click", function () {
+      if (!wrap.classList.contains("open")) {
+        openList("");
+        input.select();
+      }
+    });
+    input.addEventListener("input", function () {
+      openList(input.value);
+    });
+    input.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        if (!wrap.classList.contains("open")) openList("");
+        focusIdx = Math.min(flatButtons.length - 1, focusIdx + 1);
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        focusIdx = Math.max(0, focusIdx - 1);
+      } else if (e.key === "Enter" && wrap.classList.contains("open")) {
+        e.preventDefault();
+        const target = flatButtons[focusIdx >= 0 ? focusIdx : 0];
+        if (target) choose(target.dataset.value, target.textContent);
+        return;
+      } else if (e.key === "Escape") {
+        closeList(true);
+        return;
+      } else {
+        return;
+      }
+      flatButtons.forEach(function (b, idx) { b.classList.toggle("focused", idx === focusIdx); });
+      if (flatButtons[focusIdx]) flatButtons[focusIdx].scrollIntoView({ block: "nearest" });
+    });
+
+    clearBtn.addEventListener("mousedown", function (e) {
+      e.preventDefault();
+      if (wrap.classList.contains("open")) {
+        closeList(true);
+      } else {
+        input.focus();
+      }
+    });
+
+    document.addEventListener("click", function (e) {
+      if (!wrap.contains(e.target)) closeList(true);
+    });
+
+    sel.addEventListener("change", function () {
+      input.value = getSelectedText();
+    });
+  });
 
   // 5. Floating toast dismissal + gentle auto-fade for success/info toasts
   document.querySelectorAll("[data-toast-close]").forEach(function (btn) {
@@ -227,4 +386,57 @@
       slides[idx].classList.add("active");
     }, 8000);
   });
+
+  // 7. Noticeable UI feedback: ripple on key interactive controls, page-leave fade, KPI count-up
+  const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!reduceMotion) {
+    document.addEventListener("pointerdown", function (e) {
+      const el = e.target.closest(".btn-primary, .quick-action-tile, .mobile-nav-link, .log-tab-btn");
+      if (!el || el.disabled) return;
+      const rect = el.getBoundingClientRect();
+      const size = Math.max(rect.width, rect.height) * 1.4;
+      const ripple = document.createElement("span");
+      ripple.className = "portal-ripple";
+      ripple.style.width = ripple.style.height = size + "px";
+      ripple.style.left = (e.clientX - rect.left - size / 2) + "px";
+      ripple.style.top = (e.clientY - rect.top - size / 2) + "px";
+      el.appendChild(ripple);
+      setTimeout(function () { ripple.remove(); }, 520);
+    });
+
+    document.addEventListener("click", function (e) {
+      const link = e.target.closest("a[href]");
+      if (!link || link.target === "_blank" || link.hasAttribute("data-loading-link") || link.hasAttribute("download")) return;
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const href = link.getAttribute("href") || "";
+      if (!href || href.startsWith("#") || href.startsWith("javascript:") || href.endsWith("/pdf/") || href.endsWith("/xlsx/")) return;
+      document.body.classList.add("page-leaving");
+    });
+
+    window.addEventListener("pageshow", function () {
+      document.body.classList.remove("page-leaving");
+    });
+
+    if (!document.getElementById("return-form")) {
+      document.querySelectorAll(".kpi-value").forEach(function (el) {
+        if (el.children.length > 0) return;
+        const txt = el.textContent.trim();
+        const m = txt.match(/^([^\d\-]*)([\d,]+(?:\.\d+)?)(.*)$/);
+        if (!m) return;
+        const prefix = m[1], target = parseFloat(m[2].replace(/,/g, "")), suffix = m[3];
+        if (!isFinite(target) || target === 0) return;
+        const dec = (m[2].split(".")[1] || "").length;
+        const duration = 480;
+        const start = performance.now();
+        function tick(now) {
+          const t = Math.min(1, (now - start) / duration);
+          const eased = 1 - Math.pow(1 - t, 3);
+          const cur = target * eased;
+          el.textContent = prefix + cur.toLocaleString("en-NG", { minimumFractionDigits: dec, maximumFractionDigits: dec }) + suffix;
+          if (t < 1) requestAnimationFrame(tick);
+        }
+        requestAnimationFrame(tick);
+      });
+    }
+  }
 })();

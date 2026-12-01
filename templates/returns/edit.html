@@ -265,6 +265,13 @@
               <td>Closing balance carried forward</td>
               <td class="num">{{ CURRENCY }}<span id="sum-closing">{{ sheet.summary.closing_balance|floatformat:2|intcomma }}</span></td>
             </tr>
+            <tr style="background:var(--rose-soft)">
+              <td>
+                <strong style="color:var(--rose-800)">Expected Cathedraticum ({{ period.levy_percent }}%)</strong>
+                <div class="small muted">On {{ CURRENCY }}<span id="sum-levyable-2">{{ sheet.summary.levyable_income|floatformat:2|intcomma }}</span> levyable income</div>
+              </td>
+              <td class="num"><strong style="color:var(--rose-800)">{{ CURRENCY }}<span id="sum-levy-2">{{ sheet.summary.levy_due|floatformat:2|intcomma }}</span></strong></td>
+            </tr>
           </table>
         </div>
       </div>
@@ -304,8 +311,8 @@
   <div class="sticky-bar">
     <div class="small" style="min-width:0">
       <span class="hide-mobile">Income: </span><strong>{{ CURRENCY }}<span id="bar-income">{{ sheet.summary.total_income|floatformat:2|intcomma }}</span></strong> &middot;
-      <span class="hide-mobile">Exp: </span><strong>{{ CURRENCY }}<span id="bar-expense">{{ sheet.summary.total_expenditure|floatformat:2|intcomma }}</span></strong>
-      <span class="hide-mobile">&middot; Levy: <strong>{{ CURRENCY }}<span id="bar-levy">{{ sheet.summary.levy_due|floatformat:2|intcomma }}</span></strong></span>
+      <span class="hide-mobile">Exp: </span><strong>{{ CURRENCY }}<span id="bar-expense">{{ sheet.summary.total_expenditure|floatformat:2|intcomma }}</span></strong> &middot;
+      <span style="color:var(--rose-700)">Levy ({{ period.levy_percent }}%): <strong>{{ CURRENCY }}<span id="bar-levy">{{ sheet.summary.levy_due|floatformat:2|intcomma }}</span></strong></span>
     </div>
     <div>
       <button class="btn btn-primary btn-sm" type="submit" name="action" value="save" data-loading-text="Saving draft...">Save draft</button>
