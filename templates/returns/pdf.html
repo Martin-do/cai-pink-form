@@ -3,94 +3,537 @@
 <head>
 <meta charset="utf-8">
 <style>
-  @page { size: A4; margin: 14mm; }
-  body { font-family: Helvetica, Arial, sans-serif; font-size: 9pt; color: #1f1a1c; }
-  h1 { font-size: 13pt; color: #8b1e3f; margin: 0; text-align: center; }
-  h2 { font-size: 10.5pt; margin: 2px 0 10px; text-align: center; }
-  h3 { font-size: 9.5pt; color: #8b1e3f; margin: 12px 0 4px; border-bottom: 1px solid #8b1e3f; padding-bottom: 2px; }
-  table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
-  th, td { border: 0.5px solid #ccc; padding: 3px 5px; }
-  th { background: #fce4ec; font-weight: bold; text-align: left; }
+  @page {
+    size: A4 portrait;
+    margin: 12mm 12mm 16mm 12mm;
+    @frame footer_frame {
+      -pdf-frame-content: footerContent;
+      left: 12mm;
+      right: 12mm;
+      bottom: 6mm;
+      height: 8mm;
+    }
+  }
+  body {
+    font-family: Helvetica, Arial, sans-serif;
+    font-size: 8.5pt;
+    line-height: 1.35;
+    color: #1c1917;
+  }
+  table {
+    width: 100%;
+    margin: 0;
+  }
   .num { text-align: right; }
-  .grp { background: #fdf2f5; font-weight: bold; color: #6b142f; }
-  .tot { background: #f3ecef; font-weight: bold; }
-  .meta td { border: none; padding: 2px 4px; }
+  .center { text-align: center; }
+  .muted { color: #64748b; }
+  .bold { font-weight: bold; }
+
+  /* Executive Banner */
+  .banner {
+    background-color: #7c1837;
+    color: #ffffff;
+    border-bottom: 3px solid #c69738;
+  }
+  .banner td {
+    padding: 10px 12px;
+    vertical-align: middle;
+  }
+  .diocese-title {
+    font-size: 13pt;
+    font-weight: bold;
+    letter-spacing: 0.4px;
+    color: #ffffff;
+  }
+  .doc-subtitle {
+    font-size: 8pt;
+    color: #f8e4a8;
+    font-weight: bold;
+    letter-spacing: 0.8px;
+    margin-top: 2px;
+  }
+  .period-pill {
+    display: inline-block;
+    background-color: #c69738;
+    color: #2b0914;
+    font-size: 8.5pt;
+    font-weight: bold;
+    padding: 3px 8px;
+  }
+  .status-line {
+    font-size: 7.5pt;
+    color: #f5d0dc;
+    margin-top: 4px;
+  }
+
+  /* Parish Metadata Strip */
+  .meta-card {
+    background-color: #faf6f7;
+    border: 0.75px solid #e2d5da;
+    margin-top: 8px;
+    margin-bottom: 10px;
+  }
+  .meta-card td {
+    padding: 5px 9px;
+    font-size: 8.2pt;
+    border-bottom: 0.5px solid #efe5e9;
+  }
+  .meta-label {
+    color: #6b535b;
+    font-size: 7.2pt;
+    font-weight: bold;
+    text-transform: uppercase;
+  }
+
+  /* 4-Metric KPI Strip */
+  .kpi-wrap {
+    margin-bottom: 10px;
+  }
+  .kpi-box {
+    width: 25%;
+    border: 0.75px solid #e2e8f0;
+    background-color: #ffffff;
+    padding: 7px 8px;
+    vertical-align: top;
+  }
+  .kpi-crimson { border-top: 2.5px solid #8c1d40; }
+  .kpi-slate { border-top: 2.5px solid #475569; }
+  .kpi-green { border-top: 2.5px solid #15803d; }
+  .kpi-red { border-top: 2.5px solid #b91c1c; }
+  .kpi-gold { border-top: 2.5px solid #c69738; }
+  .kpi-label {
+    font-size: 7pt;
+    color: #64748b;
+    font-weight: bold;
+    text-transform: uppercase;
+  }
+  .kpi-val {
+    font-size: 10pt;
+    font-weight: bold;
+    color: #0f172a;
+    margin-top: 2px;
+  }
+  .kpi-sub {
+    font-size: 7pt;
+    color: #64748b;
+    margin-top: 2px;
+  }
+
+  /* Section Headings */
+  .sec-head {
+    background-color: #f8eff2;
+    border-left: 3px solid #8c1d40;
+    border-bottom: 0.75px solid #e2cdd4;
+    padding: 5px 8px;
+    margin-top: 10px;
+    margin-bottom: 4px;
+    font-size: 9pt;
+    font-weight: bold;
+    color: #6b142f;
+    text-transform: uppercase;
+  }
+
+  /* Data Tables */
+  .data-table {
+    margin-bottom: 8px;
+  }
+  .data-table th {
+    background-color: #3a1020;
+    color: #ffffff;
+    font-size: 7.5pt;
+    font-weight: bold;
+    text-align: left;
+    padding: 5px 6px;
+    border: 0.5px solid #3a1020;
+  }
+  .data-table th.num { text-align: right; }
+  .data-table td {
+    padding: 4px 6px;
+    border: 0.5px solid #e2e8f0;
+    font-size: 8pt;
+    vertical-align: top;
+  }
+  .alt-row td {
+    background-color: #f8fafc;
+  }
+  .grp-row td {
+    background-color: #fdf2f5;
+    color: #7c1837;
+    font-weight: bold;
+    font-size: 7.8pt;
+    padding: 4px 6px;
+    border: 0.5px solid #e8d3da;
+  }
+  .tot-row td {
+    background-color: #f3e8ec;
+    color: #3a1020;
+    font-weight: bold;
+    border-top: 1.25px solid #8c1d40;
+    border-bottom: 1.25px solid #8c1d40;
+    padding: 5px 6px;
+  }
+  .tot-slate td {
+    background-color: #e2e8f0;
+    color: #0f172a;
+    font-weight: bold;
+    border-top: 1.25px solid #334155;
+    border-bottom: 1.25px solid #334155;
+    padding: 5px 6px;
+  }
+  .levy-tag {
+    font-size: 6.8pt;
+    color: #8c1d40;
+    font-weight: bold;
+  }
+  .note-text {
+    font-size: 7.2pt;
+    color: #64748b;
+  }
+
+  /* Sign-off */
+  .sign-box {
+    width: 48%;
+    border: 0.75px solid #cbd5e1;
+    background-color: #ffffff;
+    padding: 8px 10px;
+    vertical-align: top;
+  }
+  .sign-title {
+    font-size: 8pt;
+    font-weight: bold;
+    color: #7c1837;
+    text-transform: uppercase;
+    border-bottom: 0.5px solid #e2e8f0;
+    padding-bottom: 3px;
+    margin-bottom: 14px;
+  }
+  .sign-line {
+    border-top: 0.75px solid #94a3b8;
+    margin-top: 22px;
+    padding-top: 3px;
+    font-size: 7.5pt;
+    color: #475569;
+  }
+  .footer-table td {
+    font-size: 7.2pt;
+    color: #64748b;
+    border-top: 0.5px solid #cbd5e1;
+    padding-top: 3px;
+  }
 </style>
 </head>
 <body>
-  <h1>{{ diocese|upper }}</h1>
-  <h2>{{ period.label|upper }} – QUARTERLY PARISH RETURN</h2>
 
-  <table class="meta">
+<div id="footerContent">
+  <table class="footer-table" cellpadding="0" cellspacing="0">
     <tr>
-      <td><strong>Parish:</strong> {{ parish.name }}</td>
-      <td><strong>Deanery:</strong> {{ parish.deanery }}</td>
-    </tr>
-    <tr>
-      <td><strong>Parish Priest:</strong> {{ priest|default:"—" }}</td>
-      <td><strong>Status:</strong> {{ ret.get_status_display }}{% if ret.submitted_at %} ({{ ret.submitted_at|date:"j M Y" }}){% endif %}</td>
+      <td>{{ diocese }} &middot; Official Parish Financial Return &middot; Generated {{ generated_at|date:"j M Y, H:i" }}</td>
+      <td class="num">Page <pdf:pagenumber /> of <pdf:pagecount /></td>
     </tr>
   </table>
+</div>
 
-  <h3>Balance Account &amp; Cathedraticum</h3>
-  <table>
-    <tr><td>Opening balance brought forward</td><td class="num">{{ currency }}{{ ret.opening_balance|floatformat:2|intcomma }}</td>
-        <td>Total expenditure for the quarter</td><td class="num">{{ currency }}{{ ret.total_expenditure|floatformat:2|intcomma }}</td></tr>
-    <tr><td>Total income for the quarter</td><td class="num">{{ currency }}{{ ret.total_income|floatformat:2|intcomma }}</td>
-        <td class="tot">Closing balance / (deficit)</td><td class="num tot">{{ currency }}{{ ret.closing_balance|floatformat:2|intcomma }}</td></tr>
-    <tr><td>Income subject to Cathedraticum</td><td class="num">{{ currency }}{{ ret.levyable_income|floatformat:2|intcomma }}</td>
-        <td>Cathedraticum ({{ period.levy_percent }}%)</td><td class="num">{{ currency }}{{ ret.levy_due|floatformat:2|intcomma }}</td></tr>
-    <tr><td>Waiver</td><td class="num">{{ currency }}{{ ret.waiver_amount|floatformat:2|intcomma }}</td>
-        <td class="tot">Net Cathedraticum payable</td><td class="num tot">{{ currency }}{{ ret.net_levy|floatformat:2|intcomma }}</td></tr>
-  </table>
+<table class="banner" cellpadding="0" cellspacing="0">
+  <tr>
+    {% if logo_data_uri %}
+    <td style="width:92px;padding-right:6px">
+      <img src="{{ logo_data_uri }}" style="height:44px;width:auto" alt="Emblem">
+    </td>
+    {% endif %}
+    <td>
+      <div class="diocese-title">{{ diocese|upper }}</div>
+      <div class="doc-subtitle">CHANCERY FINANCE OFFICE &middot; QUARTERLY PARISH FINANCIAL RETURN</div>
+    </td>
+    <td class="num" style="width:155px">
+      <div class="period-pill">{{ period.label|upper }}</div>
+      <div class="status-line">Status: <strong>{{ ret.get_status_display|upper }}</strong></div>
+    </td>
+  </tr>
+</table>
 
-  <h3>Income Register</h3>
-  <table>
-    <thead><tr><th>Income Source</th><th class="num">Central</th><th class="num">Outstation</th><th class="num">Other</th><th class="num">Total ({{ currency }})</th></tr></thead>
-    <tbody>
-      {% for grp, rows in sheet.income_groups.items %}
-        <tr class="grp"><td colspan="5">{{ grp }}</td></tr>
-        {% for r in rows %}
-          <tr>
-            <td>{{ r.line.label }}{% if r.line.is_levyable %} *{% endif %}</td>
-            <td class="num">{{ r.quarter.central|floatformat:2|intcomma }}</td>
-            <td class="num">{{ r.quarter.outstation|floatformat:2|intcomma }}</td>
-            <td class="num">{{ r.quarter.other|floatformat:2|intcomma }}</td>
-            <td class="num">{{ r.total|floatformat:2|intcomma }}</td>
-          </tr>
-        {% endfor %}
-      {% endfor %}
-      <tr class="tot">
-        <td>TOTAL INCOME</td>
-        <td class="num">{{ sheet.summary.income_columns.central|floatformat:2|intcomma }}</td>
-        <td class="num">{{ sheet.summary.income_columns.outstation|floatformat:2|intcomma }}</td>
-        <td class="num">{{ sheet.summary.income_columns.other|floatformat:2|intcomma }}</td>
-        <td class="num">{{ sheet.summary.total_income|floatformat:2|intcomma }}</td>
+<table class="meta-card" cellpadding="0" cellspacing="0">
+  <tr>
+    <td style="width:52%">
+      <div class="meta-label">Parish / Quasi-Parish</div>
+      <div class="bold" style="font-size:9pt">{{ parish.name }}</div>
+    </td>
+    <td style="width:48%">
+      <div class="meta-label">Deanery</div>
+      <div class="bold">{{ parish.deanery }}</div>
+    </td>
+  </tr>
+  <tr>
+    <td>
+      <div class="meta-label">Parish Priest / Administrator</div>
+      <div>{{ priest|default:"—" }}</div>
+    </td>
+    <td>
+      <div class="meta-label">Due Date &amp; Filing Timestamp</div>
+      <div>Due {{ period.due_date|date:"j M Y" }}{% if ret.submitted_at %} &middot; Filed {{ ret.submitted_at|date:"j M Y, H:i" }}{% endif %}</div>
+    </td>
+  </tr>
+  {% if ret.prepared_by or ret.remarks %}
+  <tr>
+    <td>
+      <div class="meta-label">Prepared By</div>
+      <div>{{ ret.prepared_by|default:"—" }}</div>
+    </td>
+    <td>
+      <div class="meta-label">Parish Remarks</div>
+      <div>{{ ret.remarks|default:"—" }}</div>
+    </td>
+  </tr>
+  {% endif %}
+</table>
+
+<table class="kpi-wrap" cellpadding="0" cellspacing="4">
+  <tr>
+    <td class="kpi-box kpi-crimson">
+      <div class="kpi-label">Total Income</div>
+      <div class="kpi-val">{{ currency }}{{ ret.total_income|floatformat:2|intcomma }}</div>
+      <div class="kpi-sub">Opening: {{ currency }}{{ ret.opening_balance|floatformat:2|intcomma }}</div>
+    </td>
+    <td class="kpi-box kpi-slate">
+      <div class="kpi-label">Total Expenditure</div>
+      <div class="kpi-val">{{ currency }}{{ ret.total_expenditure|floatformat:2|intcomma }}</div>
+      <div class="kpi-sub">Quarter Net: {{ currency }}{{ ret.surplus|floatformat:2|intcomma }}</div>
+    </td>
+    <td class="kpi-box {% if ret.closing_balance >= 0 %}kpi-green{% else %}kpi-red{% endif %}">
+      <div class="kpi-label">Closing Balance</div>
+      <div class="kpi-val">{{ currency }}{{ ret.closing_balance|floatformat:2|intcomma }}</div>
+      <div class="kpi-sub">{% if ret.closing_balance >= 0 %}Net Surplus{% else %}Net Deficit{% endif %}</div>
+    </td>
+    <td class="kpi-box kpi-gold">
+      <div class="kpi-label">Net Cathedraticum</div>
+      <div class="kpi-val">{{ currency }}{{ ret.net_levy|floatformat:2|intcomma }}</div>
+      <div class="kpi-sub">Balance due: {{ currency }}{{ ret.levy_outstanding|floatformat:2|intcomma }}</div>
+    </td>
+  </tr>
+</table>
+
+<div class="sec-head">1. Cathedraticum &amp; Remittance Summary</div>
+<table class="data-table" cellpadding="0" cellspacing="0">
+  <thead>
+    <tr>
+      <th style="width:36%">Assessment Item</th>
+      <th class="num" style="width:14%">Amount</th>
+      <th style="width:36%">Remittance &amp; Balance</th>
+      <th class="num" style="width:14%">Amount</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Income subject to Cathedraticum</td>
+      <td class="num bold">{{ currency }}{{ ret.levyable_income|floatformat:2|intcomma }}</td>
+      <td>Gross Cathedraticum ({{ period.levy_percent }}%)</td>
+      <td class="num">{{ currency }}{{ ret.levy_due|floatformat:2|intcomma }}</td>
+    </tr>
+    <tr class="alt-row">
+      <td>Approved Waiver ({{ ret.get_waiver_type_display }})</td>
+      <td class="num">{{ currency }}{{ ret.waiver_amount|floatformat:2|intcomma }}</td>
+      <td>Net Cathedraticum Payable</td>
+      <td class="num bold">{{ currency }}{{ ret.net_levy|floatformat:2|intcomma }}</td>
+    </tr>
+    <tr class="tot-row">
+      <td>Total Paid to Date</td>
+      <td class="num">{{ currency }}{{ ret.amount_paid|floatformat:2|intcomma }}</td>
+      <td>Cathedraticum Balance Outstanding</td>
+      <td class="num">{{ currency }}{{ ret.levy_outstanding|floatformat:2|intcomma }}</td>
+    </tr>
+  </tbody>
+</table>
+
+{% if mandatory_rows or stipend_rows or stipend_logs %}
+<div class="sec-head">2. Mandatory Collections &amp; Mass Stipends</div>
+{% if mandatory_rows %}
+<table class="data-table" cellpadding="0" cellspacing="0">
+  <thead>
+    <tr>
+      <th style="width:44%">Mandatory Diocesan Collection</th>
+      <th class="num" style="width:14%">Central</th>
+      <th class="num" style="width:14%">Outstation</th>
+      <th class="num" style="width:14%">Other</th>
+      <th class="num" style="width:14%">Total ({{ currency_code }})</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for r in mandatory_rows %}
+    <tr class="{% cycle '' 'alt-row' %}">
+      <td>
+        <span class="bold">{{ r.line.label }}</span>
+        {% if r.notes %}<div class="note-text">{{ r.notes|join:"; " }}</div>{% endif %}
+      </td>
+      <td class="num">{{ r.quarter.central|floatformat:2|intcomma }}</td>
+      <td class="num">{{ r.quarter.outstation|floatformat:2|intcomma }}</td>
+      <td class="num">{{ r.quarter.other|floatformat:2|intcomma }}</td>
+      <td class="num bold">{{ r.total|floatformat:2|intcomma }}</td>
+    </tr>
+    {% endfor %}
+    <tr class="tot-row">
+      <td colspan="4">TOTAL MANDATORY COLLECTIONS</td>
+      <td class="num">{{ currency }}{{ mandatory_total|floatformat:2|intcomma }}</td>
+    </tr>
+  </tbody>
+</table>
+{% endif %}
+
+{% if stipend_logs or stipend_rows %}
+<table class="data-table" cellpadding="0" cellspacing="0">
+  <thead>
+    <tr>
+      <th style="width:18%">Date</th>
+      <th class="num" style="width:12%">Masses</th>
+      <th style="width:52%">Mass Stipend Details / Intentions</th>
+      <th class="num" style="width:18%">Amount ({{ currency_code }})</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% if stipend_logs %}
+      {% for l in stipend_logs %}
+      <tr class="{% cycle '' 'alt-row' %}">
+        <td>{{ l.entry_date|date:"j M Y" }}</td>
+        <td class="num">{{ l.mass_count|default:"—" }}</td>
+        <td>{{ l.note|default:"Mass Stipend" }}</td>
+        <td class="num bold">{{ l.amount|floatformat:2|intcomma }}</td>
       </tr>
-    </tbody>
-  </table>
-
-  <h3>Expenditure Register</h3>
-  <table>
-    <thead><tr><th>Expenditure Heading</th>{% for m in months %}<th class="num">{{ m }}</th>{% endfor %}<th class="num">Total ({{ currency }})</th></tr></thead>
-    <tbody>
-      {% for grp, rows in sheet.expense_groups.items %}
-        <tr class="grp"><td colspan="5">{{ grp }}</td></tr>
-        {% for r in rows %}
-          <tr>
-            <td>{{ r.line.label }}</td>
-            {% for m in r.months %}<td class="num">{{ m.amount|floatformat:2|intcomma }}</td>{% endfor %}
-            <td class="num">{{ r.total|floatformat:2|intcomma }}</td>
-          </tr>
-        {% endfor %}
       {% endfor %}
-      <tr class="tot">
-        <td>TOTAL EXPENDITURE</td>
-        {% for m in sheet.month_expense %}<td class="num">{{ m|floatformat:2|intcomma }}</td>{% endfor %}
-        <td class="num">{{ sheet.summary.total_expenditure|floatformat:2|intcomma }}</td>
+    {% else %}
+      {% for r in stipend_rows %}
+      <tr>
+        <td>Quarter Sheet</td>
+        <td class="num">—</td>
+        <td>{{ r.notes|join:"; "|default:"Mass Stipends" }}</td>
+        <td class="num bold">{{ r.total|floatformat:2|intcomma }}</td>
       </tr>
-    </tbody>
-  </table>
-  <p style="font-size:8pt; color:#666">* Income lines marked with an asterisk are subject to Cathedraticum. Prepared by: {{ ret.prepared_by|default:"—" }}</p>
+      {% endfor %}
+    {% endif %}
+    <tr class="tot-row">
+      <td colspan="3">TOTAL MASS STIPENDS {% if stipend_mass_count %}({{ stipend_mass_count }} Masses logged){% endif %}</td>
+      <td class="num">{{ currency }}{{ stipend_total|floatformat:2|intcomma }}</td>
+    </tr>
+  </tbody>
+</table>
+{% endif %}
+{% endif %}
+
+<div class="sec-head">3. Income Schedule (Non-Zero Lines)</div>
+{% if income_groups %}
+<table class="data-table" cellpadding="0" cellspacing="0">
+  <thead>
+    <tr>
+      <th style="width:44%">Income Source</th>
+      <th class="num" style="width:14%">Central</th>
+      <th class="num" style="width:14%">Outstation</th>
+      <th class="num" style="width:14%">Other</th>
+      <th class="num" style="width:14%">Total ({{ currency_code }})</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for grp, rows in income_groups %}
+      <tr class="grp-row"><td colspan="5">{{ grp }}</td></tr>
+      {% for r in rows %}
+      <tr class="{% cycle '' 'alt-row' %}">
+        <td>
+          {{ r.line.label }}{% if r.line.is_levyable %} <span class="levy-tag">[LEVY]</span>{% endif %}
+          {% if r.notes %}<div class="note-text">{{ r.notes|join:"; " }}</div>{% endif %}
+        </td>
+        <td class="num">{{ r.quarter.central|floatformat:2|intcomma }}</td>
+        <td class="num">{{ r.quarter.outstation|floatformat:2|intcomma }}</td>
+        <td class="num">{{ r.quarter.other|floatformat:2|intcomma }}</td>
+        <td class="num bold">{{ r.total|floatformat:2|intcomma }}</td>
+      </tr>
+      {% endfor %}
+    {% endfor %}
+    <tr class="tot-row">
+      <td>TOTAL QUARTERLY INCOME</td>
+      <td class="num">{{ sheet.summary.income_columns.central|floatformat:2|intcomma }}</td>
+      <td class="num">{{ sheet.summary.income_columns.outstation|floatformat:2|intcomma }}</td>
+      <td class="num">{{ sheet.summary.income_columns.other|floatformat:2|intcomma }}</td>
+      <td class="num">{{ currency }}{{ sheet.summary.total_income|floatformat:2|intcomma }}</td>
+    </tr>
+  </tbody>
+</table>
+{% else %}
+<p class="muted" style="margin:4px 0 8px 4px">No income entries recorded for this quarter.</p>
+{% endif %}
+
+<div class="sec-head">4. Expenditure Schedule (Non-Zero Lines)</div>
+{% if expense_groups %}
+<table class="data-table" cellpadding="0" cellspacing="0">
+  <thead>
+    <tr>
+      <th style="width:44%">Expenditure Heading</th>
+      {% for m in months %}<th class="num" style="width:14%">{{ m }}</th>{% endfor %}
+      <th class="num" style="width:14%">Total ({{ currency_code }})</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for grp, rows in expense_groups %}
+      <tr class="grp-row"><td colspan="5">{{ grp }}</td></tr>
+      {% for r in rows %}
+      <tr class="{% cycle '' 'alt-row' %}">
+        <td>
+          {{ r.line.label }}
+          {% if r.notes %}<div class="note-text">{{ r.notes|join:"; " }}</div>{% endif %}
+        </td>
+        {% for m in r.months %}<td class="num">{{ m.amount|floatformat:2|intcomma }}</td>{% endfor %}
+        <td class="num bold">{{ r.total|floatformat:2|intcomma }}</td>
+      </tr>
+      {% endfor %}
+    {% endfor %}
+    <tr class="tot-slate">
+      <td>TOTAL QUARTERLY EXPENDITURE</td>
+      {% for m in sheet.month_expense %}<td class="num">{{ m|floatformat:2|intcomma }}</td>{% endfor %}
+      <td class="num">{{ currency }}{{ sheet.summary.total_expenditure|floatformat:2|intcomma }}</td>
+    </tr>
+  </tbody>
+</table>
+{% else %}
+<p class="muted" style="margin:4px 0 8px 4px">No expenditure entries recorded for this quarter.</p>
+{% endif %}
+
+{% if payments %}
+<div class="sec-head">5. Cathedraticum Payments Recorded</div>
+<table class="data-table" cellpadding="0" cellspacing="0">
+  <thead>
+    <tr>
+      <th style="width:20%">Date Paid</th>
+      <th style="width:20%">Method</th>
+      <th style="width:40%">Reference / Note</th>
+      <th class="num" style="width:20%">Amount ({{ currency_code }})</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for p in payments %}
+    <tr class="{% cycle '' 'alt-row' %}">
+      <td>{{ p.date_paid|date:"j M Y" }}</td>
+      <td>{{ p.get_method_display }}</td>
+      <td>{{ p.reference|default:"—" }}{% if p.note %} &middot; {{ p.note }}{% endif %}</td>
+      <td class="num bold">{{ p.amount|floatformat:2|intcomma }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+<table cellpadding="0" cellspacing="6" style="margin-top:12px">
+  <tr>
+    <td class="sign-box">
+      <div class="sign-title">Parish Priest / Administrator</div>
+      <div><strong>Name:</strong> {{ priest|default:ret.prepared_by|default:"_________________________" }}</div>
+      <div class="sign-line">Signature, Date &amp; Official Parish Stamp</div>
+    </td>
+    <td style="width:4%"></td>
+    <td class="sign-box">
+      <div class="sign-title">Chancery Finance Verification</div>
+      <div><strong>Reviewed by:</strong> {{ ret.accepted_by.get_full_name|default:ret.accepted_by|default:"_________________________" }}</div>
+      <div class="sign-line">Accountant / Chancellor Signature, Date &amp; Seal</div>
+    </td>
+  </tr>
+</table>
+
+<p class="note-text" style="margin-top:6px">
+  [LEVY] indicates income lines subject to Archdiocesan Cathedraticum at {{ period.levy_percent }}%.
+</p>
 </body>
 </html>

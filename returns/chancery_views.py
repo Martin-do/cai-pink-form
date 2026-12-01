@@ -23,6 +23,7 @@ from .models import (
     IncomeEntry,
     LineItem,
     MandatoryCollectionSchedule,
+    PaymentProof,
     PortalNotification,
     QuarterlyReturn,
     ReportingPeriod,
@@ -306,25 +307,83 @@ def return_payment(request, pk):
     if not form.is_valid():
         messages.error(request, "Please enter a valid payment amount and date.")
         return redirect("return_detail", pk=pk)
-    payment = form.save(commit=False)
-    payment.ret = ret
-    payment.recorded_by = request.user
-    payment.save()
-    services.log(
+    cd = form.cleaned_data
+    payment = services.record_payment(
         ret,
         request.user,
-        "payment_recorded",
-        f"₦{payment.amount:,.2f} ({payment.get_method_display()}) ref: {payment.reference or '—'}",
-    )
-    services.notify_parish_priests(
-        ret.parish,
-        f"Payment Recorded: {ret.period}",
-        f"Chancery recorded a Cathedraticum payment of ₦{payment.amount:,.2f} ({payment.get_method_display()}) for {ret.period.label}. Balance outstanding: ₦{ret.levy_outstanding:,.2f}.",
-        kind=PortalNotification.KIND_STATUS,
-        link=f"/returns/{ret.pk}/",
-        send_email=True,
+        amount=cd["amount"],
+        date_paid=cd["date_paid"],
+        method=cd["method"],
+        reference=cd["reference"],
+        note=cd["note"],
     )
     messages.success(request, f"Payment of ₦{payment.amount:,.2f} recorded.")
+    return redirect("return_detail", pk=pk)
+
+
+@chancery_required
+@require_POST
+def payment_proof_review(request, pk, proof_id):
+    proof = get_object_or_404(
+        PaymentProof.objects.select_related("ret", "ret__parish", "ret__period"),
+        pk=proof_id,
+        ret_id=pk,
+    )
+    ret = proof.ret
+    action = request.POST.get("action")
+    review_note = (request.POST.get("review_note") or "").strip()[:255]
+
+    if proof.status == PaymentProof.STATUS_VERIFIED:
+        messages.info(request, "This payment proof has already been verified.")
+        return redirect("return_detail", pk=pk)
+
+    if action == "verify":
+        payment = services.record_payment(
+            ret,
+            request.user,
+            amount=proof.amount,
+            date_paid=proof.date_paid,
+            method=proof.method,
+            reference=proof.reference or f"Proof #{proof.pk}",
+            note=proof.note or review_note,
+        )
+        proof.status = PaymentProof.STATUS_VERIFIED
+        proof.reviewed_by = request.user
+        proof.reviewed_at = timezone.now()
+        proof.review_note = review_note
+        proof.recorded_payment = payment
+        proof.save(update_fields=["status", "reviewed_by", "reviewed_at", "review_note", "recorded_payment"])
+        services.log(
+            ret,
+            request.user,
+            "payment_proof_verified",
+            f"Verified proof #{proof.pk} for ₦{proof.amount:,.2f} ({proof.get_method_display()}).",
+        )
+        messages.success(request, f"Payment proof verified and ₦{payment.amount:,.2f} recorded.")
+    elif action == "reject":
+        proof.status = PaymentProof.STATUS_REJECTED
+        proof.reviewed_by = request.user
+        proof.reviewed_at = timezone.now()
+        proof.review_note = review_note
+        proof.save(update_fields=["status", "reviewed_by", "reviewed_at", "review_note"])
+        services.log(
+            ret,
+            request.user,
+            "payment_proof_rejected",
+            f"Rejected proof #{proof.pk} (₦{proof.amount:,.2f}). {review_note}".strip(),
+        )
+        reason_line = f" Note: {review_note}" if review_note else ""
+        services.notify_parish_priests(
+            ret.parish,
+            f"Payment Proof Needs Attention: {ret.period}",
+            f"Chancery could not verify the uploaded payment proof for ₦{proof.amount:,.2f} ({ret.period.label}).{reason_line}",
+            kind=PortalNotification.KIND_STATUS,
+            link=f"/returns/{ret.pk}/",
+            send_email=True,
+        )
+        messages.warning(request, "Payment proof marked as rejected and the parish has been notified.")
+    else:
+        messages.error(request, "Unknown review action.")
     return redirect("return_detail", pk=pk)
 
 

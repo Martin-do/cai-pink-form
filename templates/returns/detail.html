@@ -97,6 +97,136 @@
     <div class="panel panel-accent">
       <div class="panel-header">
         <div>
+          <h2>Payment Proofs &amp; Bank Tellers</h2>
+          <div class="small muted">Upload transfer slips or deposit tellers for Chancery verification</div>
+        </div>
+        {% if payment_proofs %}
+          <span class="badge badge-plain">{{ payment_proofs|length }} uploaded</span>
+        {% endif %}
+      </div>
+
+      {% if payment_proofs %}
+      <div class="desktop-table-wrap table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Date / Method</th>
+              <th>Reference &amp; Notes</th>
+              <th>Status</th>
+              <th class="num">Amount ({{ CURRENCY }})</th>
+              <th class="no-print">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for pf in payment_proofs %}
+            <tr>
+              <td>
+                <div><strong>{{ pf.date_paid|date:"j M Y" }}</strong></div>
+                <div class="small muted">{{ pf.get_method_display }}</div>
+              </td>
+              <td>
+                <div>{{ pf.reference|default:"No reference" }}</div>
+                {% if pf.note %}<div class="small muted">{{ pf.note }}</div>{% endif %}
+                {% if pf.review_note %}<div class="small muted">Chancery: {{ pf.review_note }}</div>{% endif %}
+              </td>
+              <td>
+                {% if pf.status == "verified" %}
+                  <span class="badge badge-accepted">Verified</span>
+                {% elif pf.status == "rejected" %}
+                  <span class="badge badge-overdue">Rejected</span>
+                {% else %}
+                  <span class="badge badge-unlocked">Pending review</span>
+                {% endif %}
+              </td>
+              <td class="num"><strong>{{ CURRENCY }}{{ pf.amount|floatformat:2|intcomma }}</strong></td>
+              <td class="no-print">
+                <div style="display:flex;flex-wrap:wrap;gap:.35rem;align-items:center">
+                  <a class="btn btn-soft btn-sm" href="{% url 'payment_proof_file' ret.pk pf.pk %}" target="_blank" rel="noopener">View receipt</a>
+                  {% if is_chancery and pf.status != "verified" %}
+                    <form method="post" action="{% url 'payment_proof_review' ret.pk pf.pk %}" style="display:inline">
+                      {% csrf_token %}
+                      <input type="hidden" name="action" value="verify">
+                      <button class="btn btn-primary btn-sm" type="submit" data-loading-text="Verifying...">Verify &amp; Record</button>
+                    </form>
+                    <details style="display:inline-block">
+                      <summary class="btn btn-danger btn-sm" style="list-style:none;cursor:pointer">Reject</summary>
+                      <form method="post" action="{% url 'payment_proof_review' ret.pk pf.pk %}" style="margin-top:.4rem;display:flex;gap:.35rem;flex-wrap:wrap">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="reject">
+                        <input type="text" name="review_note" placeholder="Reason (optional)" style="min-width:160px">
+                        <button class="btn btn-danger btn-sm" type="submit">Confirm</button>
+                      </form>
+                    </details>
+                  {% endif %}
+                </div>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div class="mobile-card-list">
+        {% for pf in payment_proofs %}
+        <div class="mobile-row-item" style="flex-direction:column;align-items:stretch;gap:.5rem">
+          <div style="display:flex;justify-content:space-between;gap:.6rem;align-items:flex-start">
+            <div>
+              <div class="mobile-row-title">{{ pf.get_method_display }} &middot; {{ pf.date_paid|date:"j M Y" }}</div>
+              <div class="mobile-row-meta">{{ pf.reference|default:"No reference" }}{% if pf.review_note %} &middot; {{ pf.review_note }}{% endif %}</div>
+            </div>
+            <div style="text-align:right">
+              <div><strong>{{ CURRENCY }}{{ pf.amount|floatformat:2|intcomma }}</strong></div>
+              {% if pf.status == "verified" %}
+                <span class="badge badge-accepted">Verified</span>
+              {% elif pf.status == "rejected" %}
+                <span class="badge badge-overdue">Rejected</span>
+              {% else %}
+                <span class="badge badge-unlocked">Pending review</span>
+              {% endif %}
+            </div>
+          </div>
+          <div class="no-print" style="display:flex;flex-wrap:wrap;gap:.4rem">
+            <a class="btn btn-soft btn-sm" href="{% url 'payment_proof_file' ret.pk pf.pk %}" target="_blank" rel="noopener">View receipt</a>
+            {% if is_chancery and pf.status != "verified" %}
+              <form method="post" action="{% url 'payment_proof_review' ret.pk pf.pk %}" style="display:inline">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="verify">
+                <button class="btn btn-primary btn-sm" type="submit">Verify &amp; Record</button>
+              </form>
+              <form method="post" action="{% url 'payment_proof_review' ret.pk pf.pk %}" style="display:flex;gap:.35rem;flex:1;min-width:180px">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="reject">
+                <input type="text" name="review_note" placeholder="Rejection reason" style="flex:1;min-width:110px">
+                <button class="btn btn-danger btn-sm" type="submit">Reject</button>
+              </form>
+            {% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      <div class="panel-body no-print"{% if payment_proofs %} style="border-top:1px solid var(--border-soft)"{% endif %}>
+        <details {% if not payment_proofs and not is_chancery %}open{% endif %}>
+          <summary style="cursor:pointer;font-weight:600;font-size:13px">Upload Payment Proof / Bank Teller (PDF, JPG, PNG, max 5 MB)</summary>
+          <form method="post" action="{% url 'payment_proof_upload' ret.pk %}" enctype="multipart/form-data" style="margin-top:.75rem">
+            {% csrf_token %}
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:.7rem">
+              <div class="form-row"><label>Receipt file</label>{{ proof_form.file }}</div>
+              <div class="form-row"><label>Amount paid ({{ CURRENCY }})</label>{{ proof_form.amount }}</div>
+              <div class="form-row"><label>Payment date</label>{{ proof_form.date_paid }}</div>
+              <div class="form-row"><label>Method</label>{{ proof_form.method }}</div>
+              <div class="form-row"><label>Reference / Teller No.</label>{{ proof_form.reference }}</div>
+              <div class="form-row"><label>Note</label>{{ proof_form.note }}</div>
+            </div>
+            <button class="btn btn-primary btn-sm" type="submit" data-loading-text="Uploading receipt..." style="margin-top:.35rem">Upload payment proof</button>
+          </form>
+        </details>
+      </div>
+    </div>
+
+    <div class="panel panel-accent">
+      <div class="panel-header">
+        <div>
           <h2>Mandatory Collections &amp; Mass Stipends</h2>
           <div class="small muted">Dedicated breakdown of remitted collections and Mass intentions</div>
         </div>

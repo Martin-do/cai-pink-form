@@ -10,6 +10,7 @@ from .models import (
     MandatoryCollectionSchedule,
     ParishCustomExpense,
     ParishLogEntry,
+    PaymentProof,
     PortalNotification,
     QuarterlyReturn,
     ReminderLog,
@@ -57,6 +58,12 @@ class QuarterlyReturnAdmin(admin.ModelAdmin):
 class LevyPaymentAdmin(admin.ModelAdmin):
     list_display = ("ret", "amount", "date_paid", "method", "reference", "recorded_by")
     list_filter = ("method", "date_paid")
+
+
+@admin.register(PaymentProof)
+class PaymentProofAdmin(admin.ModelAdmin):
+    list_display = ("ret", "amount", "date_paid", "method", "status", "uploaded_by", "reviewed_by")
+    list_filter = ("status", "method", "date_paid")
 
 
 @admin.register(AuditLog)

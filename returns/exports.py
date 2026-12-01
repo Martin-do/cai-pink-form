@@ -1,4 +1,6 @@
 """PDF and Excel exports for quarterly returns and diocesan summaries."""
+import base64
+import functools
 from io import BytesIO
 
 import openpyxl
@@ -7,6 +9,7 @@ from django.core.exceptions import PermissionDenied
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.template.loader import render_to_string
+from django.utils import timezone
 from openpyxl.styles import Alignment, Font, PatternFill
 from xhtml2pdf import pisa
 
@@ -14,11 +17,42 @@ from directory.access import approved_required, can_view_parish, chancery_requir
 from directory.models import Parish
 
 from . import services
-from .models import QuarterlyReturn, ReportingPeriod
+from .models import ParishLogEntry, QuarterlyReturn, ReportingPeriod
 
 
 def _money(val):
     return float(val or 0)
+
+
+@functools.lru_cache(maxsize=1)
+def _logo_data_uri():
+    path = settings.BASE_DIR / "static" / "img" / "logos-combined.png"
+    try:
+        from PIL import Image
+
+        with Image.open(path) as img:
+            target_h = 180
+            if img.height > target_h:
+                target_w = max(1, round(img.width * (target_h / img.height)))
+                img = img.resize((target_w, target_h), Image.Resampling.LANCZOS)
+            out = BytesIO()
+            img.save(out, format="PNG", optimize=True)
+            raw = out.getvalue()
+    except Exception:
+        try:
+            raw = path.read_bytes()
+        except OSError:
+            return ""
+    return "data:image/png;base64," + base64.b64encode(raw).decode("ascii")
+
+
+def _nonempty_groups(groups):
+    out = []
+    for grp, rows in groups.items():
+        filtered = [r for r in rows if r["total"] or r["notes"]]
+        if filtered:
+            out.append((grp, filtered))
+    return out
 
 
 @approved_required
@@ -29,6 +63,20 @@ def export_return_pdf(request, pk):
     if not can_view_parish(request.user, ret.parish):
         raise PermissionDenied
     sheet = services.build_sheet(ret)
+    mandatory_rows = [
+        r for r in sheet["income_groups"].get("Mandatory Collections", []) if r["total"] or r["notes"]
+    ]
+    mandatory_total = sum((r["total"] for r in mandatory_rows), services.ZERO)
+    stipend_rows = [
+        r for r in sheet["income_groups"].get("Mass Stipends", []) if r["total"] or r["notes"]
+    ]
+    stipend_total = sum((r["total"] for r in stipend_rows), services.ZERO)
+    stipend_logs = list(
+        ParishLogEntry.objects.filter(
+            parish=ret.parish, period=ret.period, tab=ParishLogEntry.TAB_STIPENDS
+        ).order_by("-entry_date", "-created_at")
+    )
+    stipend_mass_count = sum((l.mass_count or 0) for l in stipend_logs)
     html = render_to_string(
         "returns/pdf.html",
         {
@@ -36,10 +84,22 @@ def export_return_pdf(request, pk):
             "parish": ret.parish,
             "period": ret.period,
             "sheet": sheet,
+            "income_groups": _nonempty_groups(sheet["income_groups"]),
+            "expense_groups": _nonempty_groups(sheet["expense_groups"]),
+            "mandatory_rows": mandatory_rows,
+            "mandatory_total": mandatory_total,
+            "stipend_rows": stipend_rows,
+            "stipend_total": stipend_total,
+            "stipend_logs": stipend_logs,
+            "stipend_mass_count": stipend_mass_count,
+            "payments": list(ret.payments.all()),
             "months": ret.period.month_names,
             "diocese": settings.DIOCESE_NAME,
-            "currency": settings.CURRENCY_SYMBOL,
+            "currency": "NGN ",
+            "currency_code": "NGN",
             "priest": ret.parish.parish_priest(),
+            "logo_data_uri": _logo_data_uri(),
+            "generated_at": timezone.localtime(),
         },
     )
     buf = BytesIO()

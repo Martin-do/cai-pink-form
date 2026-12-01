@@ -1,4 +1,5 @@
 import datetime
+import os
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.conf import settings
@@ -283,6 +284,50 @@ class LevyPayment(models.Model):
 
     class Meta:
         ordering = ["-date_paid"]
+
+
+class PaymentProof(models.Model):
+    STATUS_PENDING = "pending"
+    STATUS_VERIFIED = "verified"
+    STATUS_REJECTED = "rejected"
+    STATUS_CHOICES = [
+        (STATUS_PENDING, "Pending review"),
+        (STATUS_VERIFIED, "Verified"),
+        (STATUS_REJECTED, "Rejected"),
+    ]
+
+    ret = models.ForeignKey(QuarterlyReturn, on_delete=models.CASCADE, related_name="payment_proofs")
+    file = models.FileField(upload_to="payment_proofs/%Y/%m/")
+    amount = models.DecimalField(
+        max_digits=16, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))]
+    )
+    date_paid = models.DateField(default=timezone.localdate)
+    method = models.CharField(max_length=10, choices=LevyPayment.METHOD_CHOICES, default="transfer")
+    reference = models.CharField(max_length=100, blank=True)
+    note = models.CharField(max_length=255, blank=True)
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default=STATUS_PENDING)
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    review_note = models.CharField(max_length=255, blank=True)
+    recorded_payment = models.OneToOneField(
+        LevyPayment, null=True, blank=True, on_delete=models.SET_NULL, related_name="source_proof"
+    )
+
+    class Meta:
+        ordering = ["-uploaded_at"]
+
+    @property
+    def filename(self):
+        return os.path.basename(self.file.name) if self.file else ""
+
+    def __str__(self):
+        return f"{self.ret} — ₦{self.amount:,.2f} ({self.get_status_display()})"
 
 
 class AuditLog(models.Model):

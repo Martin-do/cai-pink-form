@@ -2,7 +2,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db.models import Q
-from django.http import Http404, JsonResponse
+from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -14,11 +14,13 @@ from directory.access import (
 from directory.models import Parish
 
 from . import services
+from .forms import PaymentProofForm
 from .models import (
     LineItem,
     MandatoryCollectionSchedule,
     ParishCustomExpense,
     ParishLogEntry,
+    PaymentProof,
     PortalNotification,
     QuarterlyReturn,
     ReportingPeriod,
@@ -169,11 +171,19 @@ def return_detail(request, pk):
         ).order_by("-entry_date", "-created_at")
     )
     stipend_mass_count = sum((l.mass_count or 0) for l in stipend_logs)
+    payment_proofs = list(
+        ret.payment_proofs.select_related("uploaded_by", "reviewed_by", "recorded_payment")
+    )
+    proof_form = PaymentProofForm(
+        initial={"amount": ret.levy_outstanding if ret.levy_outstanding > 0 else None}
+    )
     ctx = {
         "ret": ret, "sheet": sheet, "period": ret.period, "parish": ret.parish,
         "can_edit": ret.is_editable and can_edit_parish(request.user, ret.parish),
         "audit": ret.audit.select_related("actor")[:50],
         "payments": ret.payments.select_related("recorded_by"),
+        "payment_proofs": payment_proofs,
+        "proof_form": proof_form,
         "mandatory_rows": mandatory_rows,
         "mandatory_total": mandatory_total,
         "stipend_rows": stipend_rows,
@@ -191,6 +201,53 @@ def return_detail(request, pk):
             "unlock_form": UnlockForm(),
         })
     return render(request, "returns/detail.html", ctx)
+
+
+@approved_required
+@require_POST
+def payment_proof_upload(request, pk):
+    ret = get_object_or_404(QuarterlyReturn.objects.select_related("parish", "period"), pk=pk)
+    if not can_view_parish(request.user, ret.parish):
+        raise PermissionDenied("You do not have access to this parish's returns.")
+    form = PaymentProofForm(request.POST, request.FILES)
+    if form.is_valid():
+        proof = form.save(commit=False)
+        proof.ret = ret
+        proof.uploaded_by = request.user
+        proof.save()
+        services.log(
+            ret,
+            request.user,
+            "payment_proof_uploaded",
+            f"₦{proof.amount:,.2f} ({proof.get_method_display()}) ref: {proof.reference or '—'} [{proof.filename}]",
+        )
+        services.notify_chancery_staff(
+            f"Payment Proof Uploaded: {ret.parish} ({ret.period})",
+            f"{ret.parish} uploaded a {proof.get_method_display()} receipt for ₦{proof.amount:,.2f} (ref: {proof.reference or '—'}).",
+            link=f"/returns/{ret.pk}/",
+            send_email=True,
+        )
+        messages.success(request, f"Payment proof for ₦{proof.amount:,.2f} uploaded for Chancery verification.")
+    else:
+        err = "; ".join(f"{k}: {', '.join(v)}" for k, v in form.errors.items())
+        messages.error(request, f"Could not upload payment proof — {err}")
+    return redirect("return_detail", pk=pk)
+
+
+@approved_required
+def payment_proof_file(request, pk, proof_id):
+    proof = get_object_or_404(
+        PaymentProof.objects.select_related("ret", "ret__parish"), pk=proof_id, ret_id=pk
+    )
+    if not can_view_parish(request.user, proof.ret.parish):
+        raise PermissionDenied("You do not have access to this receipt.")
+    if not proof.file:
+        raise Http404("Receipt file not found.")
+    try:
+        fh = proof.file.open("rb")
+    except FileNotFoundError:
+        raise Http404("Receipt file missing from storage.")
+    return FileResponse(fh, as_attachment=False, filename=proof.filename)
 
 
 @approved_required

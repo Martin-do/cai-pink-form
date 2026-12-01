@@ -1,18 +1,20 @@
 """Independent verification of calculations, 25% levy, waivers, draft saving, submission and carry-forward."""
 import datetime
 import re
+import tempfile
 from decimal import Decimal
 from unittest import mock
 
 from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from directory.models import Assignment, Deanery, Parish, Priest
 from returns import services
 from returns.models import (
-    LevyPayment, LineItem, ParishLogEntry, QuarterlyReturn, ReportingPeriod,
+    LevyPayment, LineItem, ParishLogEntry, PaymentProof, PortalNotification, QuarterlyReturn, ReportingPeriod,
 )
 
 User = get_user_model()
@@ -381,3 +383,100 @@ class LogToSheetTests(LogicBase):
         self.assertIn("St Test", mail.outbox[0].subject)
         self.assertIn("Fr. Test Priest", mail.outbox[0].body)
         self.assertIn("Q2 2026", mail.outbox[0].body)
+
+    def test_pdf_export_modern_renders_cleanly(self):
+        ret = services.get_or_start_return(self.parish, self.q1, self.user)
+        cc = LineItem.objects.get(code="I02")
+        services.save_entries(ret, {"opening_balance": "10000", f"inc-{cc.id}-1-c": "250000"}, self.user)
+        self.client.force_login(self.user)
+        resp = self.client.get(reverse("return_pdf", args=[ret.pk]))
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp["Content-Type"], "application/pdf")
+        self.assertTrue(resp.content.startswith(b"%PDF"))
+
+    def test_payment_proof_upload_view_and_chancery_verify(self):
+        ret = services.get_or_start_return(self.parish, self.q1, self.user)
+        cc = LineItem.objects.get(code="I02")
+        services.save_entries(ret, {"opening_balance": "0", f"inc-{cc.id}-1-c": "400000"}, self.user)
+        ret.refresh_from_db()
+        self.assertEqual(ret.levy_due, D("100000.00"))
+
+        dean = self.parish.deanery
+        other_parish = Parish.objects.create(name="St. Unrelated", deanery=dean)
+        other_user = User.objects.create_user("otherpp@example.com", "otherpp@example.com", "pass12345")
+        other_priest = Priest.objects.create(title="Fr.", full_name="Other Priest", user=other_user)
+        Assignment.objects.create(
+            priest=other_priest, parish=other_parish,
+            role=Assignment.ROLE_PARISH_PRIEST, start_date=datetime.date(2025, 1, 1),
+        )
+
+        with tempfile.TemporaryDirectory() as media_dir, override_settings(MEDIA_ROOT=media_dir):
+            self.client.force_login(self.user)
+            receipt = SimpleUploadedFile("teller.pdf", b"%PDF-1.4 sample receipt", content_type="application/pdf")
+            up = self.client.post(reverse("payment_proof_upload", args=[ret.pk]), {
+                "file": receipt,
+                "amount": "100000.00",
+                "date_paid": "2026-04-15",
+                "method": "transfer",
+                "reference": "NIP-99881",
+                "note": "Q1 transfer",
+            })
+            self.assertEqual(up.status_code, 302)
+            proof = PaymentProof.objects.get(ret=ret)
+            self.assertEqual(proof.status, PaymentProof.STATUS_PENDING)
+            self.assertEqual(proof.amount, D("100000.00"))
+
+            # Parish priest and Chancery can view file; unrelated priest gets 403
+            file_url = reverse("payment_proof_file", args=[ret.pk, proof.pk])
+            r_priest = self.client.get(file_url)
+            self.assertEqual(r_priest.status_code, 200)
+            r_priest.close()
+
+            self.client.force_login(other_user)
+            self.assertEqual(self.client.get(file_url).status_code, 403)
+
+            self.client.force_login(self.admin)
+            r_admin = self.client.get(file_url)
+            self.assertEqual(r_admin.status_code, 200)
+            r_admin.close()
+
+            ver = self.client.post(reverse("payment_proof_review", args=[ret.pk, proof.pk]), {
+                "action": "verify",
+                "review_note": "Confirmed on Zenith statement",
+            })
+            self.assertEqual(ver.status_code, 302)
+            proof.refresh_from_db()
+            ret.refresh_from_db()
+            self.assertEqual(proof.status, PaymentProof.STATUS_VERIFIED)
+            self.assertIsNotNone(proof.recorded_payment)
+            self.assertEqual(proof.recorded_payment.amount, D("100000.00"))
+            self.assertEqual(ret.amount_paid, D("100000.00"))
+            self.assertEqual(ret.levy_outstanding, D("0.00"))
+
+    def test_payment_proof_reject_notifies_priest(self):
+        ret = services.get_or_start_return(self.parish, self.q1, self.user)
+        with tempfile.TemporaryDirectory() as media_dir, override_settings(MEDIA_ROOT=media_dir):
+            self.client.force_login(self.user)
+            receipt = SimpleUploadedFile("blurry.png", b"\x89PNG\r\n\x1a\nfake", content_type="image/png")
+            self.client.post(reverse("payment_proof_upload", args=[ret.pk]), {
+                "file": receipt,
+                "amount": "50000.00",
+                "date_paid": "2026-04-16",
+                "method": "deposit",
+                "reference": "DEP-123",
+            })
+            proof = PaymentProof.objects.get(ret=ret)
+            before_count = PortalNotification.objects.filter(user=self.user).count()
+
+            self.client.force_login(self.admin)
+            rej = self.client.post(reverse("payment_proof_review", args=[ret.pk, proof.pk]), {
+                "action": "reject",
+                "review_note": "Teller image is unreadable; please re-upload.",
+            })
+            self.assertEqual(rej.status_code, 302)
+            proof.refresh_from_db()
+            self.assertEqual(proof.status, PaymentProof.STATUS_REJECTED)
+            self.assertEqual(proof.review_note, "Teller image is unreadable; please re-upload.")
+            self.assertEqual(LevyPayment.objects.filter(ret=ret).count(), 0)
+            after_count = PortalNotification.objects.filter(user=self.user).count()
+            self.assertEqual(after_count, before_count + 1)

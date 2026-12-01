@@ -13,6 +13,7 @@ from .models import (
     AuditLog,
     ExpenseEntry,
     IncomeEntry,
+    LevyPayment,
     LineItem,
     ParishLogEntry,
     PortalNotification,
@@ -390,6 +391,35 @@ def set_waiver(ret, user, waiver_type, value, reason):
     log(ret, user, "waiver",
         f"{valid[waiver_type]} (value {value}) → waived ₦{ret.waiver_amount:,.2f}. {reason}".strip())
     return ret
+
+
+@transaction.atomic
+def record_payment(ret, user, amount, date_paid, method="transfer", reference="", note=""):
+    """Record a verified Cathedraticum payment, log audit entry, and notify the parish."""
+    payment = LevyPayment.objects.create(
+        ret=ret,
+        amount=amount,
+        date_paid=date_paid,
+        method=method,
+        reference=(reference or "")[:100],
+        note=(note or "")[:255],
+        recorded_by=user,
+    )
+    log(
+        ret,
+        user,
+        "payment_recorded",
+        f"₦{payment.amount:,.2f} ({payment.get_method_display()}) ref: {payment.reference or '—'}",
+    )
+    notify_parish_priests(
+        ret.parish,
+        f"Payment Recorded: {ret.period}",
+        f"Chancery recorded a Cathedraticum payment of ₦{payment.amount:,.2f} ({payment.get_method_display()}) for {ret.period.label}. Balance outstanding: ₦{ret.levy_outstanding:,.2f}.",
+        kind=PortalNotification.KIND_STATUS,
+        link=f"/returns/{ret.pk}/",
+        send_email=True,
+    )
+    return payment
 
 
 def period_for_today():

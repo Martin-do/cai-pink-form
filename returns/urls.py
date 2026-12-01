@@ -14,6 +14,8 @@ urlpatterns = [
     path("parishes/<int:parish_id>/returns/", views.parish_history, name="parish_history"),
     path("parishes/<int:parish_id>/returns/<int:period_id>/edit/", views.return_edit, name="return_edit"),
     path("returns/<int:pk>/", views.return_detail, name="return_detail"),
+    path("returns/<int:pk>/proofs/upload/", views.payment_proof_upload, name="payment_proof_upload"),
+    path("returns/<int:pk>/proofs/<int:proof_id>/file/", views.payment_proof_file, name="payment_proof_file"),
     path("returns/<int:pk>/pdf/", exports.export_return_pdf, name="return_pdf"),
     path("returns/<int:pk>/xlsx/", exports.export_return_xlsx, name="return_xlsx"),
     # Chancery portal
@@ -32,6 +34,7 @@ urlpatterns = [
     path("chancery/returns/<int:pk>/accept/", chancery_views.return_accept, name="return_accept"),
     path("chancery/returns/<int:pk>/waive/", chancery_views.return_waive, name="return_waive"),
     path("chancery/returns/<int:pk>/payment/", chancery_views.return_payment, name="return_payment"),
+    path("chancery/returns/<int:pk>/proofs/<int:proof_id>/review/", chancery_views.payment_proof_review, name="payment_proof_review"),
     path("chancery/periods/", chancery_views.period_list, name="period_list"),
     path("chancery/periods/<int:pk>/toggle/", chancery_views.period_toggle, name="period_toggle"),
     path("chancery/periods/<int:pk>/early-submit/", chancery_views.period_toggle_early_submit, name="period_toggle_early_submit"),

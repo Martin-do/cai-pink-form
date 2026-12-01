@@ -1,6 +1,11 @@
+import os
+
 from django import forms
 
-from .models import LevyPayment, QuarterlyReturn, ReportingPeriod
+from .models import LevyPayment, PaymentProof, QuarterlyReturn, ReportingPeriod
+
+_ALLOWED_PROOF_EXTS = {".pdf", ".jpg", ".jpeg", ".png", ".webp"}
+_MAX_PROOF_BYTES = 5 * 1024 * 1024
 
 
 class WaiverForm(forms.Form):
@@ -42,3 +47,25 @@ class PeriodForm(forms.ModelForm):
     def save(self, commit=True):
         self.instance.levy_rate = self.cleaned_data["levy_percent"] / 100
         return super().save(commit)
+
+
+class PaymentProofForm(forms.ModelForm):
+    class Meta:
+        model = PaymentProof
+        fields = ["file", "amount", "date_paid", "method", "reference", "note"]
+        widgets = {
+            "date_paid": forms.DateInput(attrs={"type": "date"}),
+            "reference": forms.TextInput(attrs={"placeholder": "Bank / Transfer reference"}),
+            "note": forms.TextInput(attrs={"placeholder": "Optional remittance note"}),
+        }
+
+    def clean_file(self):
+        uploaded = self.cleaned_data.get("file")
+        if not uploaded:
+            return uploaded
+        ext = os.path.splitext(uploaded.name or "")[1].lower()
+        if ext not in _ALLOWED_PROOF_EXTS:
+            raise forms.ValidationError("Upload a PDF, JPG, PNG, or WEBP receipt.")
+        if uploaded.size > _MAX_PROOF_BYTES:
+            raise forms.ValidationError("Receipt file must be 5 MB or smaller.")
+        return uploaded
