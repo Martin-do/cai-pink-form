@@ -122,3 +122,49 @@ class PriestAccessAndTransferTests(TestCase):
         self.assertEqual(profile.status, AccountProfile.STATUS_PENDING)
         self.assertIsNone(created_priest.user)
         self.assertEqual(list(current_parishes(profile.user)), [])
+
+    def test_priest_unlink_syncs_profile_and_approved_unlinked_recovery(self):
+        priest = Priest.objects.create(title="Fr.", full_name="Christopher Areoye")
+        Assignment.objects.create(
+            priest=priest, parish=self.parish_a,
+            role=Assignment.ROLE_PARISH_PRIEST, start_date=datetime.date(2025, 1, 1),
+        )
+        u = User.objects.create_user("chris@example.com", "chris@example.com", "pass12345")
+        profile = AccountProfile.objects.create(
+            user=u, name_as_listed="Fr Christopher Areoye",
+            claimed_parish=self.parish_a, status=AccountProfile.STATUS_APPROVED,
+        )
+        priest.user = u
+        priest.save()
+
+        self.client.force_login(self.admin)
+        # Approved tab must NOT show accidental "Unlink & Re-open" button
+        approved_page = self.client.get(reverse("signup_list") + "?status=approved")
+        self.assertEqual(approved_page.status_code, 200)
+        self.assertNotContains(approved_page, "Unlink &amp; Re-open")
+        self.assertNotContains(approved_page, "Unlink & Re-open")
+
+        # Unlinking via Priest Detail keeps AccountProfile in sync (returns to Pending)
+        r_unlink = self.client.post(reverse("priest_unlink", args=[priest.pk]))
+        self.assertEqual(r_unlink.status_code, 302)
+        priest.refresh_from_db()
+        profile.refresh_from_db()
+        self.assertIsNone(priest.user)
+        self.assertEqual(profile.status, AccountProfile.STATUS_PENDING)
+
+        # Simulate a broken Approved-but-unlinked row and recover cleanly via front-end Re-link Priest
+        profile.status = AccountProfile.STATUS_APPROVED
+        profile.save(update_fields=["status"])
+        broken_page = self.client.get(reverse("signup_list") + "?status=approved")
+        self.assertContains(broken_page, "Unlinked account")
+        self.assertContains(broken_page, "Re-link Priest")
+
+        r_relink = self.client.post(reverse("signup_decide", args=[profile.pk]), {
+            "action": "approve",
+            "return_status": "approved",
+            f"p{profile.pk}-priest": priest.pk,
+        })
+        self.assertEqual(r_relink.status_code, 302)
+        self.assertIn("status=approved", r_relink["Location"])
+        priest.refresh_from_db()
+        self.assertEqual(priest.user, u)

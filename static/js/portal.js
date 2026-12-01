@@ -65,8 +65,61 @@
     }
   });
   document.addEventListener("keydown", function (e) {
-    if (e.key === "Escape") closeAllModals();
+    if (e.key === "Escape") {
+      _pendingConfirm = null;
+      closeAllModals();
+    }
   });
+
+  // 0e. Reusable confirmation popup modal ([data-confirm="..."])
+  let _pendingConfirm = null;
+  function getConfirmModal() {
+    let backdrop = document.getElementById("portalConfirmModal");
+    if (backdrop) return backdrop;
+    backdrop = document.createElement("div");
+    backdrop.id = "portalConfirmModal";
+    backdrop.className = "portal-modal-backdrop";
+    backdrop.setAttribute("role", "dialog");
+    backdrop.setAttribute("aria-modal", "true");
+    backdrop.innerHTML =
+      '<div class="portal-modal">' +
+        '<div class="portal-modal-header">' +
+          '<div><h3 id="portalConfirmTitle" style="margin:0;font-size:15px">Confirm Action</h3></div>' +
+          '<button type="button" class="modal-close-btn" data-confirm-cancel aria-label="Cancel">&times;</button>' +
+        "</div>" +
+        '<div class="portal-modal-body">' +
+          '<p id="portalConfirmMsg" class="portal-confirm-msg"></p>' +
+        "</div>" +
+        '<div class="portal-modal-footer">' +
+          '<button type="button" class="btn btn-sm" data-confirm-cancel>Cancel</button>' +
+          '<button type="button" class="btn btn-primary btn-sm" id="portalConfirmProceed">Confirm</button>' +
+        "</div>" +
+      "</div>";
+    document.body.appendChild(backdrop);
+    backdrop.addEventListener("click", function (e) {
+      if (e.target === backdrop || e.target.closest("[data-confirm-cancel]")) {
+        _pendingConfirm = null;
+        backdrop.classList.remove("open");
+        document.body.style.overflow = "";
+      }
+    });
+    document.getElementById("portalConfirmProceed").addEventListener("click", function () {
+      const pending = _pendingConfirm;
+      _pendingConfirm = null;
+      backdrop.classList.remove("open");
+      document.body.style.overflow = "";
+      if (!pending) return;
+      const form = pending.form;
+      const btn = pending.btn;
+      form.dataset.confirmed = "1";
+      if (form.requestSubmit) {
+        btn ? form.requestSubmit(btn) : form.requestSubmit();
+      } else {
+        form.submit();
+      }
+    });
+    return backdrop;
+  }
 
   // 0c. Auto-comma formatting for amount inputs ([data-auto-comma])
   document.querySelectorAll("[data-auto-comma]").forEach(function (inp) {
@@ -79,14 +132,33 @@
     });
   });
 
-  // 1. Automatic loading spinners on all form submissions
+  // 1. Confirmation prompt + automatic loading spinners on all form submissions
   document.addEventListener("submit", function (e) {
     const form = e.target;
     if (!form || form.dataset.noSpinner === "1") return;
+    const btn = e.submitter || form.querySelector('button[type="submit"], input[type="submit"]');
+    const confirmMsg = (btn && btn.dataset.confirm) || form.dataset.confirm;
+    if (confirmMsg && form.dataset.confirmed !== "1") {
+      e.preventDefault();
+      const modal = getConfirmModal();
+      document.getElementById("portalConfirmTitle").textContent =
+        (btn && btn.dataset.confirmTitle) || form.dataset.confirmTitle || "Confirm Action";
+      document.getElementById("portalConfirmMsg").textContent = confirmMsg;
+      const proceedBtn = document.getElementById("portalConfirmProceed");
+      const isDanger = (btn && btn.dataset.confirmDanger === "1") || form.dataset.confirmDanger === "1";
+      proceedBtn.className = "btn btn-sm " + (isDanger ? "btn-danger" : "btn-primary");
+      const label = (btn && btn.dataset.confirmLabel) || (btn ? btn.textContent.trim() : "");
+      proceedBtn.textContent = label && label !== "×" ? label : "Confirm";
+      _pendingConfirm = { form: form, btn: btn };
+      modal.classList.add("open");
+      document.body.style.overflow = "hidden";
+      setTimeout(function () { proceedBtn.focus(); }, 50);
+      return;
+    }
+    delete form.dataset.confirmed;
     form.querySelectorAll("[data-auto-comma]").forEach(function (inp) {
       inp.value = inp.value.replace(/,/g, "");
     });
-    const btn = e.submitter || form.querySelector('button[type="submit"], input[type="submit"]');
     if (!btn || btn.classList.contains("is-loading")) return;
 
     if (!btn.dataset.origHtml && btn.tagName === "BUTTON") {

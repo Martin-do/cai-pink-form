@@ -480,3 +480,40 @@ class LogToSheetTests(LogicBase):
             self.assertEqual(LevyPayment.objects.filter(ret=ret).count(), 0)
             after_count = PortalNotification.objects.filter(user=self.user).count()
             self.assertEqual(after_count, before_count + 1)
+
+    def test_chancery_dashboard_orders_latest_submissions_first_and_paginates(self):
+        from django.utils import timezone
+
+        dean = self.parish.deanery
+        p_older = Parish.objects.create(name="Aa Older Parish", deanery=dean)
+        p_newer = Parish.objects.create(name="Zz Newer Parish", deanery=dean)
+        p_draft = Parish.objects.create(name="Mm Draft Parish", deanery=dean)
+        # Create extra not-started parishes so total exceeds default per_page=15
+        for idx in range(15):
+            Parish.objects.create(name=f"Extra Parish {idx:02d}", deanery=dean)
+
+        r_older = services.get_or_start_return(p_older, self.q1, self.user)
+        services.submit_return(r_older, self.user)
+        QuarterlyReturn.objects.filter(pk=r_older.pk).update(
+            submitted_at=timezone.now() - datetime.timedelta(hours=2)
+        )
+
+        r_newer = services.get_or_start_return(p_newer, self.q1, self.user)
+        services.submit_return(r_newer, self.user)
+        QuarterlyReturn.objects.filter(pk=r_newer.pk).update(
+            submitted_at=timezone.now() - datetime.timedelta(minutes=5)
+        )
+
+        services.get_or_start_return(p_draft, self.q1, self.user)
+
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("chancery_dashboard") + f"?period={self.q1.pk}")
+        self.assertEqual(resp.status_code, 200)
+        ordered_names = [row["parish"].name for row in resp.context["rows"]]
+        self.assertEqual(len(ordered_names), 15)
+        self.assertEqual(ordered_names[:3], ["Zz Newer Parish", "Aa Older Parish", "Mm Draft Parish"])
+        self.assertEqual(resp.context["page_obj"].paginator.num_pages, 2)
+
+        # Server-side search finds matching parish even if beyond page 1
+        resp_q = self.client.get(reverse("chancery_dashboard") + f"?period={self.q1.pk}&q=Extra+Parish+14")
+        self.assertEqual([r["parish"].name for r in resp_q.context["rows"]], ["Extra Parish 14"])

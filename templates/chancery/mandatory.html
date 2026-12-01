@@ -7,7 +7,7 @@
   <form method="post" action="{% url 'mandatory_push' %}" style="display:inline" class="hide-mobile">
     {% csrf_token %}
     <input type="hidden" name="year" value="{{ year }}">
-    <button class="btn btn-primary btn-sm" type="submit" data-loading-text="Pushing to parishes...">Push Schedule to Parishes</button>
+    <button class="btn btn-primary btn-sm" type="submit" data-confirm="Publish and push the {{ year }} Mandatory Collections schedule to all active parishes (with portal & email notifications)?" data-confirm-title="Push Mandatory Schedule" data-loading-text="Pushing to parishes...">Push Schedule to Parishes</button>
   </form>
 {% endblock %}
 
@@ -17,7 +17,7 @@
   <form method="post" action="{% url 'mandatory_push' %}" style="flex:1;display:flex">
     {% csrf_token %}
     <input type="hidden" name="year" value="{{ year }}">
-    <button class="btn btn-primary btn-sm" style="width:100%" type="submit" data-loading-text="Pushing...">Push Schedule</button>
+    <button class="btn btn-primary btn-sm" style="width:100%" type="submit" data-confirm="Publish and push the {{ year }} Mandatory Collections schedule to all active parishes (with portal & email notifications)?" data-confirm-title="Push Mandatory Schedule" data-loading-text="Pushing...">Push Schedule</button>
   </form>
 </div>
 
@@ -99,7 +99,7 @@
         {% csrf_token %}
         <input type="hidden" name="year" value="{{ year }}">
         <input type="file" name="calendar_file" accept=".csv,.xlsx" required style="flex:1 1 200px">
-        <button class="btn btn-soft btn-sm" type="submit" data-loading-text="Importing...">Import File</button>
+        <button class="btn btn-soft btn-sm" type="submit" data-confirm="Import and update the {{ year }} Mandatory Collections calendar from the selected file?" data-confirm-title="Confirm Calendar Import" data-loading-text="Importing...">Import File</button>
       </form>
     </div>
   </div>

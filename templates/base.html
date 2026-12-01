@@ -7,7 +7,7 @@
   <script>
     (function(){try{var t=localStorage.getItem("cai_theme");if(!t&&window.matchMedia&&window.matchMedia("(prefers-color-scheme:dark)").matches)t="dark";if(t)document.documentElement.setAttribute("data-theme",t);}catch(e){}})();
   </script>
-  <link rel="stylesheet" href="{% static 'css/portal.css' %}?v=20261201c">
+  <link rel="stylesheet" href="{% static 'css/portal.css' %}?v=20261201e">
 </head>
 <body class="{% if user.is_authenticated and not is_chancery %}has-mobile-nav{% endif %}"{% if user.is_authenticated %} data-auth="1"{% endif %}>
 {% if messages %}
@@ -201,7 +201,7 @@
 </div>
 {% endblock %}
 
-<script src="{% static 'js/portal.js' %}?v=20261201c"></script>
+<script src="{% static 'js/portal.js' %}?v=20261201e"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

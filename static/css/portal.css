@@ -576,7 +576,8 @@ a:hover { color: var(--rose-800); text-decoration: none; }
   color: var(--muted);
   pointer-events: none;
 }
-.search-box input { padding-left: 2.15rem; }
+.filter-bar .search-box input,
+.search-box input { padding-left: 2.35rem; }
 
 /* =========================================================================
    TABLES
@@ -1611,6 +1612,12 @@ input.amount-input-lg {
   background: var(--surface-subtle);
 }
 .portal-modal-body { padding: 1.1rem 1.15rem; }
+.portal-confirm-msg {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ink-soft);
+}
 .portal-modal-footer {
   padding: .85rem 1.15rem;
   border-top: 1px solid var(--border-soft);
@@ -1994,4 +2001,75 @@ td.num { overflow-wrap: normal; }
   color: var(--ink);
   box-shadow: var(--shadow-md);
   animation: toast-in .22s ease;
+}
+
+/* Compliance Register center-aligned figures, millions spacing & pagination */
+.num-center {
+  text-align: center;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.compliance-table {
+  min-width: 1020px;
+}
+.compliance-table th.col-parish,
+.compliance-table td.col-parish { min-width: 235px; }
+.compliance-table td.col-priest,
+.compliance-table th.col-priest { min-width: 155px; white-space: nowrap; }
+.compliance-table th.col-status,
+.compliance-table td.col-status { text-align: center; min-width: 130px; white-space: nowrap; }
+.compliance-table th.num-center,
+.compliance-table td.num-center {
+  min-width: 134px;
+  padding-left: .95rem;
+  padding-right: .95rem;
+}
+
+.pagination-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .75rem;
+  padding: .85rem 1.25rem;
+  border-top: 1px solid var(--border-soft);
+  background: var(--surface-subtle);
+}
+.pagination-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .35rem;
+}
+.page-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 .65rem;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--btn-bg);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background .14s ease, border-color .14s ease, color .14s ease;
+}
+.page-link:hover {
+  background: var(--btn-hover);
+  border-color: var(--rose-border);
+  text-decoration: none;
+}
+.page-link.active {
+  background: var(--rose-700);
+  border-color: var(--rose-700);
+  color: #ffffff;
+}
+.page-link.disabled,
+.page-link.ellipsis {
+  opacity: .5;
+  pointer-events: none;
+  background: transparent;
 }

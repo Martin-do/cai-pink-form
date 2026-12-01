@@ -111,7 +111,7 @@ def signup_list(request):
     )
     unlinked_qs = _with_active_assignments(
         Priest.objects.filter(active=True, user__isnull=True), ["parish"]
-    )
+    ) if status in (AccountProfile.STATUS_PENDING, AccountProfile.STATUS_APPROVED) else Priest.objects.none()
     unlinked_pool = list(unlinked_qs) if status == AccountProfile.STATUS_PENDING else []
     rows = []
     for p in profiles:
@@ -225,6 +225,9 @@ def signup_decide(request, pk):
     profile.reviewed_by = request.user
     profile.reviewed_at = timezone.now()
     profile.save()
+    if request.POST.get("return_status") == "approved":
+        from django.urls import reverse
+        return redirect(f"{reverse('signup_list')}?status=approved")
     return redirect("signup_list")
 
 
@@ -280,14 +283,26 @@ def priest_create(request):
 
 @chancery_required
 @require_POST
+@transaction.atomic
 def priest_unlink(request, pk):
     priest = get_object_or_404(Priest, pk=pk)
     if priest.user:
+        user = priest.user
         AuditLog.objects.create(actor=request.user, action="account_unlinked",
-                                detail=f"{priest.user.email} unlinked from {priest}")
+                                detail=f"{user.email} unlinked from {priest}")
         priest.user = None
         priest.save(update_fields=["user"])
-        messages.info(request, "Portal account unlinked. That login no longer has parish access.")
+        profile = getattr(user, "profile", None)
+        if profile and profile.status == AccountProfile.STATUS_APPROVED:
+            profile.status = AccountProfile.STATUS_PENDING
+            profile.review_note = ""
+            profile.reviewed_by = None
+            profile.reviewed_at = None
+            profile.save(update_fields=["status", "review_note", "reviewed_by", "reviewed_at"])
+        messages.info(
+            request,
+            "Portal account unlinked. That login no longer has parish access and has been returned to Pending approval.",
+        )
     return redirect("priest_detail", pk=pk)
 
 

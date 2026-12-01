@@ -48,26 +48,36 @@
               {% csrf_token %}
               <div style="min-width:240px">{{ r.form.priest }}</div>
               <div><input type="text" name="{{ r.form.note.html_name }}" placeholder="Note (optional)" style="width:140px"></div>
-              <button class="btn btn-primary btn-sm" type="submit" name="action" value="approve" data-loading-text="Approving...">Approve &amp; Link</button>
-              <button class="btn btn-soft btn-sm" type="submit" name="action" value="approve_new" formnovalidate data-loading-text="Creating...">Create New &amp; Approve</button>
-              <button class="btn btn-danger btn-sm" type="submit" name="action" value="reject" formnovalidate data-loading-text="Rejecting...">Reject</button>
+              <button class="btn btn-primary btn-sm" type="submit" name="action" value="approve" data-confirm="Approve {{ r.profile.name_as_listed }} and link their login to the selected priest record?" data-confirm-title="Approve &amp; Link Sign-up" data-loading-text="Approving...">Approve &amp; Link</button>
+              <button class="btn btn-soft btn-sm" type="submit" name="action" value="approve_new" formnovalidate data-confirm="Create a brand-new Priest record for {{ r.profile.name_as_listed }} and approve access{% if r.profile.claimed_parish %} for {{ r.profile.claimed_parish }}{% endif %}?" data-confirm-title="Create New Priest &amp; Approve" data-loading-text="Creating...">Create New &amp; Approve</button>
+              <button class="btn btn-danger btn-sm" type="submit" name="action" value="reject" formnovalidate data-confirm="Reject the sign-up request from {{ r.profile.name_as_listed }} ({{ r.profile.user.email }})? They will not be able to log in." data-confirm-title="Reject Sign-up" data-confirm-danger="1" data-loading-text="Rejecting...">Reject</button>
             </form>
             {% if not r.has_exact_match %}
               <div class="small muted" style="margin-top:.3rem;color:var(--amber)">No close match in directory — pick a priest or click <strong>Create New &amp; Approve</strong>.</div>
             {% endif %}
             {% elif status == "approved" %}
-              <div class="flex-between" style="gap:.5rem">
+              {% if r.linked %}
                 <div>
-                  <div class="small" style="font-weight:600">{{ r.linked|default:r.profile.review_note|default:"—" }}</div>
+                  <div class="small" style="font-weight:600">{{ r.linked }}</div>
                   {% if r.linked_parishes %}<div class="small muted">{{ r.linked_parishes }}</div>{% endif %}
                 </div>
-                {% if r.linked %}
-                <form method="post" action="{% url 'signup_decide' r.profile.pk %}" style="margin:0">
-                  {% csrf_token %}
-                  <button class="btn btn-sm" type="submit" name="action" value="unlink" data-loading-text="Unlinking...">Unlink &amp; Re-open</button>
-                </form>
-                {% endif %}
-              </div>
+              {% else %}
+                <div style="display:grid;gap:.4rem">
+                  <div>
+                    <span class="badge badge-unlocked">Unlinked account</span>
+                    {% if r.profile.review_note %}<span class="small muted" style="margin-left:.35rem">{{ r.profile.review_note }}</span>{% endif %}
+                  </div>
+                  <details>
+                    <summary class="btn btn-soft btn-sm" style="display:inline-flex;list-style:none;cursor:pointer">Re-link Priest</summary>
+                    <form method="post" action="{% url 'signup_decide' r.profile.pk %}" class="inline-form" style="margin-top:.45rem">
+                      {% csrf_token %}
+                      <input type="hidden" name="return_status" value="approved">
+                      <div style="min-width:220px">{{ r.form.priest }}</div>
+                      <button class="btn btn-primary btn-sm" type="submit" name="action" value="approve" data-confirm="Link {{ r.profile.user.email }} to the selected priest record?" data-confirm-title="Re-link Approved Account" data-loading-text="Linking...">Link Priest</button>
+                    </form>
+                  </details>
+                </div>
+              {% endif %}
             {% else %}
               <span class="small">{{ r.linked|default:r.profile.review_note|default:"—" }}</span>
             {% endif %}
@@ -97,9 +107,9 @@
         {{ r.form.priest }}
         <input type="text" name="{{ r.form.note.html_name }}" placeholder="Note (optional)">
         <div style="display:flex;gap:.4rem;flex-wrap:wrap">
-          <button class="btn btn-primary btn-sm" style="flex:1" type="submit" name="action" value="approve" data-loading-text="Approving...">Approve &amp; Link</button>
-          <button class="btn btn-soft btn-sm" style="flex:1" type="submit" name="action" value="approve_new" formnovalidate data-loading-text="Creating...">Create New</button>
-          <button class="btn btn-danger btn-sm" type="submit" name="action" value="reject" formnovalidate data-loading-text="Rejecting...">Reject</button>
+          <button class="btn btn-primary btn-sm" style="flex:1" type="submit" name="action" value="approve" data-confirm="Approve {{ r.profile.name_as_listed }} and link their login to the selected priest record?" data-confirm-title="Approve &amp; Link Sign-up" data-loading-text="Approving...">Approve &amp; Link</button>
+          <button class="btn btn-soft btn-sm" style="flex:1" type="submit" name="action" value="approve_new" formnovalidate data-confirm="Create a brand-new Priest record for {{ r.profile.name_as_listed }} and approve access{% if r.profile.claimed_parish %} for {{ r.profile.claimed_parish }}{% endif %}?" data-confirm-title="Create New Priest &amp; Approve" data-loading-text="Creating...">Create New</button>
+          <button class="btn btn-danger btn-sm" type="submit" name="action" value="reject" formnovalidate data-confirm="Reject the sign-up request from {{ r.profile.name_as_listed }} ({{ r.profile.user.email }})?" data-confirm-title="Reject Sign-up" data-confirm-danger="1" data-loading-text="Rejecting...">Reject</button>
         </div>
       </form>
       {% if not r.has_exact_match %}
@@ -107,13 +117,23 @@
       {% endif %}
       {% elif status == "approved" %}
         <div style="padding-top:.4rem;border-top:1px solid var(--border-soft)">
-          <div class="small" style="font-weight:600">{{ r.linked|default:r.profile.review_note|default:"—" }}</div>
-          {% if r.linked_parishes %}<div class="small muted" style="margin-bottom:.45rem">{{ r.linked_parishes }}</div>{% endif %}
           {% if r.linked %}
-          <form method="post" action="{% url 'signup_decide' r.profile.pk %}" style="margin:0">
-            {% csrf_token %}
-            <button class="btn btn-sm btn-block" type="submit" name="action" value="unlink" data-loading-text="Unlinking...">Unlink &amp; Re-open</button>
-          </form>
+            <div class="small" style="font-weight:600">{{ r.linked }}</div>
+            {% if r.linked_parishes %}<div class="small muted">{{ r.linked_parishes }}</div>{% endif %}
+          {% else %}
+            <div style="margin-bottom:.45rem">
+              <span class="badge badge-unlocked">Unlinked account</span>
+              {% if r.profile.review_note %}<div class="small muted" style="margin-top:.2rem">{{ r.profile.review_note }}</div>{% endif %}
+            </div>
+            <details>
+              <summary class="btn btn-soft btn-sm btn-block" style="list-style:none;cursor:pointer">Re-link Priest</summary>
+              <form method="post" action="{% url 'signup_decide' r.profile.pk %}" style="display:grid;gap:.45rem;margin-top:.45rem">
+                {% csrf_token %}
+                <input type="hidden" name="return_status" value="approved">
+                {{ r.form.priest }}
+                <button class="btn btn-primary btn-sm btn-block" type="submit" name="action" value="approve" data-confirm="Link {{ r.profile.user.email }} to the selected priest record?" data-confirm-title="Re-link Approved Account" data-loading-text="Linking...">Link Priest</button>
+              </form>
+            </details>
           {% endif %}
         </div>
       {% else %}

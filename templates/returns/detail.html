@@ -146,7 +146,7 @@
                     <form method="post" action="{% url 'payment_proof_review' ret.pk pf.pk %}" style="display:inline">
                       {% csrf_token %}
                       <input type="hidden" name="action" value="verify">
-                      <button class="btn btn-primary btn-sm" type="submit" data-loading-text="Verifying...">Verify &amp; Record</button>
+                      <button class="btn btn-primary btn-sm" type="submit" data-confirm="Verify this {{ pf.get_method_display }} receipt and record a {{ CURRENCY }}{{ pf.amount|floatformat:2|intcomma }} Cathedraticum payment?" data-confirm-title="Verify &amp; Record Payment" data-loading-text="Verifying...">Verify &amp; Record</button>
                     </form>
                     <details style="display:inline-block">
                       <summary class="btn btn-danger btn-sm" style="list-style:none;cursor:pointer">Reject</summary>
@@ -154,7 +154,7 @@
                         {% csrf_token %}
                         <input type="hidden" name="action" value="reject">
                         <input type="text" name="review_note" placeholder="Reason (optional)" style="min-width:160px">
-                        <button class="btn btn-danger btn-sm" type="submit">Confirm</button>
+                        <button class="btn btn-danger btn-sm" type="submit" data-confirm="Reject this payment proof ({{ CURRENCY }}{{ pf.amount|floatformat:2|intcomma }}) and notify the parish?" data-confirm-title="Reject Payment Proof" data-confirm-danger="1">Confirm</button>
                       </form>
                     </details>
                   {% endif %}
@@ -190,13 +190,13 @@
               <form method="post" action="{% url 'payment_proof_review' ret.pk pf.pk %}" style="display:inline">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="verify">
-                <button class="btn btn-primary btn-sm" type="submit">Verify &amp; Record</button>
+                <button class="btn btn-primary btn-sm" type="submit" data-confirm="Verify this {{ pf.get_method_display }} receipt and record a {{ CURRENCY }}{{ pf.amount|floatformat:2|intcomma }} Cathedraticum payment?" data-confirm-title="Verify &amp; Record Payment">Verify &amp; Record</button>
               </form>
               <form method="post" action="{% url 'payment_proof_review' ret.pk pf.pk %}" style="display:flex;gap:.35rem;flex:1;min-width:180px">
                 {% csrf_token %}
                 <input type="hidden" name="action" value="reject">
                 <input type="text" name="review_note" placeholder="Rejection reason" style="flex:1;min-width:110px">
-                <button class="btn btn-danger btn-sm" type="submit">Reject</button>
+                <button class="btn btn-danger btn-sm" type="submit" data-confirm="Reject this payment proof ({{ CURRENCY }}{{ pf.amount|floatformat:2|intcomma }}) and notify the parish?" data-confirm-title="Reject Payment Proof" data-confirm-danger="1">Reject</button>
               </form>
             {% endif %}
           </div>
@@ -440,7 +440,7 @@
         {% if ret.status == "submitted" %}
           <form method="post" action="{% url 'return_accept' ret.pk %}" style="margin-bottom:1rem">
             {% csrf_token %}
-            <button class="btn btn-primary btn-block" type="submit" data-loading-text="Accepting...">Mark as Accepted</button>
+            <button class="btn btn-primary btn-block" type="submit" data-confirm="Accept and permanently lock {{ parish.name }}'s {{ period.label }} return?" data-confirm-title="Accept &amp; Lock Return" data-loading-text="Accepting...">Mark as Accepted</button>
           </form>
         {% endif %}
 
@@ -450,7 +450,7 @@
             <form method="post" action="{% url 'return_unlock' ret.pk %}" style="margin-top:.65rem">
               {% csrf_token %}
               <div class="form-row">{{ unlock_form.reason }}</div>
-              <button class="btn btn-danger btn-sm" type="submit" data-loading-text="Unlocking...">Unlock return</button>
+              <button class="btn btn-danger btn-sm" type="submit" data-confirm="Unlock this return and send it back to the parish for revision?" data-confirm-title="Unlock Return" data-confirm-danger="1" data-loading-text="Unlocking...">Unlock return</button>
             </form>
           </details>
         {% endif %}

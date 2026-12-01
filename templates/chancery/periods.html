@@ -28,13 +28,13 @@
               <div class="table-actions">
                 <form method="post" action="{% url 'period_toggle_early_submit' p.pk %}" style="margin:0">
                   {% csrf_token %}
-                  <button class="btn btn-soft btn-sm" type="submit" data-loading-text="Updating...">
+                  <button class="btn btn-soft btn-sm" type="submit" data-confirm="{% if p.allow_early_submission %}Require quarter end before parishes can submit {{ p.label }}?{% else %}Allow parishes to submit {{ p.label }} early before the quarter ends?{% endif %}" data-confirm-title="Update Submission Timing" data-loading-text="Updating...">
                     {% if p.allow_early_submission %}Require end{% else %}Allow early{% endif %}
                   </button>
                 </form>
                 <form method="post" action="{% url 'period_toggle' p.pk %}" style="margin:0">
                   {% csrf_token %}
-                  <button class="btn btn-sm" type="submit" data-loading-text="Updating...">{% if p.is_open %}Close{% else %}Reopen{% endif %}</button>
+                  <button class="btn btn-sm" type="submit" data-confirm="{% if p.is_open %}Close {{ p.label }} so parishes can no longer edit or submit returns for it?{% else %}Reopen {{ p.label }} for parish editing and submissions?{% endif %}" data-confirm-title="{% if p.is_open %}Close Period{% else %}Reopen Period{% endif %}"{% if p.is_open %} data-confirm-danger="1"{% endif %} data-loading-text="Updating...">{% if p.is_open %}Close{% else %}Reopen{% endif %}</button>
                 </form>
               </div>
             </td>
@@ -59,13 +59,13 @@
         <div style="display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.35rem">
           <form method="post" action="{% url 'period_toggle_early_submit' p.pk %}" style="flex:1;margin:0">
             {% csrf_token %}
-            <button class="btn btn-soft btn-block btn-sm" type="submit" data-loading-text="Updating...">
+            <button class="btn btn-soft btn-block btn-sm" type="submit" data-confirm="{% if p.allow_early_submission %}Require quarter end before parishes can submit {{ p.label }}?{% else %}Allow parishes to submit {{ p.label }} early before the quarter ends?{% endif %}" data-confirm-title="Update Submission Timing" data-loading-text="Updating...">
               {% if p.allow_early_submission %}Require end{% else %}Allow early{% endif %}
             </button>
           </form>
           <form method="post" action="{% url 'period_toggle' p.pk %}" style="flex:1;margin:0">
             {% csrf_token %}
-            <button class="btn btn-block btn-sm" type="submit" data-loading-text="Updating...">{% if p.is_open %}Close{% else %}Reopen{% endif %}</button>
+            <button class="btn btn-block btn-sm" type="submit" data-confirm="{% if p.is_open %}Close {{ p.label }} so parishes can no longer edit or submit returns for it?{% else %}Reopen {{ p.label }} for parish editing and submissions?{% endif %}" data-confirm-title="{% if p.is_open %}Close Period{% else %}Reopen Period{% endif %}"{% if p.is_open %} data-confirm-danger="1"{% endif %} data-loading-text="Updating...">{% if p.is_open %}Close{% else %}Reopen{% endif %}</button>
           </form>
         </div>
       </div>

@@ -129,12 +129,19 @@
   </div>
 </div>
 
-<form method="get" class="filter-bar">
+<form method="get" class="filter-bar" id="compliance-filter-form">
+  <input type="hidden" name="per_page" value="{{ per_page }}">
   <div class="filter-field search-box">
     <label for="compliance-search">Quick Search</label>
-    <div style="position:relative">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-      <input id="compliance-search" type="text" placeholder="Filter parish, deanery, or priest..." data-table-search="#compliance-table, #compliance-mobile-list">
+    <div style="display:flex;gap:.4rem;align-items:center">
+      <div style="position:relative;flex:1">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input id="compliance-search" type="text" name="q" value="{{ q }}" placeholder="Search parish, deanery, or priest...">
+      </div>
+      <button class="btn btn-soft btn-sm" type="submit">Search</button>
+      {% if q %}
+        <a class="btn btn-sm" href="?period={% if period %}{{ period.pk }}{% endif %}&deanery={{ deanery_id }}&status={{ status_filter }}&per_page={{ per_page }}">Clear</a>
+      {% endif %}
     </div>
   </div>
   <div class="filter-field">
@@ -169,27 +176,45 @@
   <div class="panel-header">
     <div>
       <h2>Parish Compliance Register</h2>
-      <div class="small muted">Showing {{ rows|length }} parish{{ rows|length|pluralize:"es" }}</div>
+      <div class="small muted">
+        {% if total_matching %}
+          Showing {{ page_obj.start_index }}–{{ page_obj.end_index }} of {{ total_matching }} parish{{ total_matching|pluralize:"es" }} (latest submissions first)
+        {% else %}
+          0 parishes match this filter
+        {% endif %}
+      </div>
     </div>
+    <form method="get" style="display:flex;align-items:center;gap:.45rem;margin:0">
+      <input type="hidden" name="period" value="{% if period %}{{ period.pk }}{% endif %}">
+      <input type="hidden" name="deanery" value="{{ deanery_id }}">
+      <input type="hidden" name="status" value="{{ status_filter }}">
+      <input type="hidden" name="q" value="{{ q }}">
+      <label for="id_per_page" class="small muted" style="font-weight:600;white-space:nowrap">Per page</label>
+      <select id="id_per_page" name="per_page" onchange="this.form.submit()" style="width:auto;min-width:74px">
+        {% for opt in per_page_choices %}
+          <option value="{{ opt }}" {% if per_page == opt %}selected{% endif %}>{{ opt }}</option>
+        {% endfor %}
+      </select>
+    </form>
   </div>
   <div class="desktop-table-wrap table-scroll">
-    <table id="compliance-table">
+    <table id="compliance-table" class="compliance-table">
       <thead>
         <tr>
-          <th>Parish &amp; Deanery</th>
-          <th>Parish Priest</th>
-          <th>Status</th>
-          <th class="num">Income ({{ CURRENCY }})</th>
-          <th class="num">Surplus / (Deficit)</th>
-          <th class="num">Net Levy</th>
-          <th class="num">Outstanding</th>
-          <th></th>
+          <th class="col-parish">Parish &amp; Deanery</th>
+          <th class="col-priest">Parish Priest</th>
+          <th class="col-status">Status</th>
+          <th class="num-center">Income ({{ CURRENCY }})</th>
+          <th class="num-center">Surplus / (Deficit)</th>
+          <th class="num-center">Net Levy</th>
+          <th class="num-center">Outstanding</th>
+          <th class="num"></th>
         </tr>
       </thead>
       <tbody>
         {% for r in rows %}
         <tr data-searchable="{{ r.parish.name }} {{ r.parish.deanery }} {{ r.priest|default:'' }}">
-          <td>
+          <td class="col-parish">
             <div class="entity-cell">
               <span class="monogram">{{ r.parish.name|slice:":2"|upper }}</span>
               <div>
@@ -198,17 +223,20 @@
               </div>
             </div>
           </td>
-          <td class="small">{{ r.priest|default:"—" }}</td>
-          <td>
+          <td class="small col-priest">{{ r.priest|default:"—" }}</td>
+          <td class="col-status">
             <span class="badge badge-{{ r.state }}">
               {% if r.ret %}{{ r.ret.get_status_display }}{% elif r.state == "overdue" %}Overdue{% else %}Not started{% endif %}
             </span>
+            {% if r.ret and r.ret.submitted_at %}
+              <div class="small muted" style="font-size:11px;margin-top:2px">{{ r.ret.submitted_at|date:"j M, H:i" }}</div>
+            {% endif %}
           </td>
-          <td class="num">{% if r.ret %}{{ r.ret.total_income|floatformat:2|intcomma }}{% else %}<span class="muted">—</span>{% endif %}</td>
-          <td class="num">{% if r.ret %}{{ r.ret.surplus|floatformat:2|intcomma }}{% else %}<span class="muted">—</span>{% endif %}</td>
-          <td class="num">{% if r.ret %}{{ r.ret.net_levy|floatformat:2|intcomma }}{% else %}<span class="muted">—</span>{% endif %}</td>
-          <td class="num"><strong>{% if r.ret %}{{ r.ret.levy_outstanding|floatformat:2|intcomma }}{% else %}<span class="muted">—</span>{% endif %}</strong></td>
-          <td class="num">
+          <td class="num-center">{% if r.ret %}{{ r.ret.total_income|floatformat:2|intcomma }}{% else %}<span class="muted">—</span>{% endif %}</td>
+          <td class="num-center">{% if r.ret %}{{ r.ret.surplus|floatformat:2|intcomma }}{% else %}<span class="muted">—</span>{% endif %}</td>
+          <td class="num-center">{% if r.ret %}{{ r.ret.net_levy|floatformat:2|intcomma }}{% else %}<span class="muted">—</span>{% endif %}</td>
+          <td class="num-center"><strong>{% if r.ret %}{{ r.ret.levy_outstanding|floatformat:2|intcomma }}{% else %}<span class="muted">—</span>{% endif %}</strong></td>
+          <td class="num" style="white-space:nowrap">
             {% if r.ret %}
               <a class="btn btn-soft btn-sm" href="{% url 'return_detail' r.ret.pk %}">Review</a>
             {% endif %}
@@ -229,9 +257,14 @@
           <a href="{% url 'parish_detail' r.parish.pk %}"><strong>{{ r.parish.name }}</strong></a>
           <div class="small muted">{{ r.parish.deanery }}{% if r.priest %} &middot; {{ r.priest }}{% endif %}</div>
         </div>
-        <span class="badge badge-{{ r.state }}">
-          {% if r.ret %}{{ r.ret.get_status_display }}{% elif r.state == "overdue" %}Overdue{% else %}Not started{% endif %}
-        </span>
+        <div style="text-align:right">
+          <span class="badge badge-{{ r.state }}">
+            {% if r.ret %}{{ r.ret.get_status_display }}{% elif r.state == "overdue" %}Overdue{% else %}Not started{% endif %}
+          </span>
+          {% if r.ret and r.ret.submitted_at %}
+            <div class="small muted" style="font-size:10.5px;margin-top:2px">{{ r.ret.submitted_at|date:"j M, H:i" }}</div>
+          {% endif %}
+        </div>
       </div>
       <div class="mobile-card-metrics">
         <div>
@@ -255,6 +288,35 @@
     <div class="small muted">No parishes match this filter.</div>
     {% endfor %}
   </div>
+
+  {% if page_obj.paginator.num_pages > 1 %}
+  <nav class="pagination-bar" aria-label="Parish register pages">
+    <div class="small muted">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</div>
+    <div class="pagination-links">
+      {% if page_obj.has_previous %}
+        <a class="page-link" href="?period={% if period %}{{ period.pk }}{% endif %}&deanery={{ deanery_id }}&status={{ status_filter }}&q={{ q|urlencode }}&per_page={{ per_page }}&page={{ page_obj.previous_page_number }}">&larr; Prev</a>
+      {% else %}
+        <span class="page-link disabled">&larr; Prev</span>
+      {% endif %}
+
+      {% for num in page_obj.paginator.page_range %}
+        {% if num == page_obj.number %}
+          <span class="page-link active" aria-current="page">{{ num }}</span>
+        {% elif num == 1 or num == page_obj.paginator.num_pages or num >= page_obj.number|add:"-2" and num <= page_obj.number|add:"2" %}
+          <a class="page-link" href="?period={% if period %}{{ period.pk }}{% endif %}&deanery={{ deanery_id }}&status={{ status_filter }}&q={{ q|urlencode }}&per_page={{ per_page }}&page={{ num }}">{{ num }}</a>
+        {% elif num == page_obj.number|add:"-3" or num == page_obj.number|add:"3" %}
+          <span class="page-link ellipsis">&hellip;</span>
+        {% endif %}
+      {% endfor %}
+
+      {% if page_obj.has_next %}
+        <a class="page-link" href="?period={% if period %}{{ period.pk }}{% endif %}&deanery={{ deanery_id }}&status={{ status_filter }}&q={{ q|urlencode }}&per_page={{ per_page }}&page={{ page_obj.next_page_number }}">Next &rarr;</a>
+      {% else %}
+        <span class="page-link disabled">Next &rarr;</span>
+      {% endif %}
+    </div>
+  </nav>
+  {% endif %}
 </div>
 {% endblock %}
 

@@ -240,7 +240,7 @@
               {% if not ret or ret.is_editable %}
               <form method="post" action="{% url 'parish_log_delete' parish.pk e.pk %}">
                 {% csrf_token %}
-                <button class="btn btn-sm" type="submit" title="Remove">&times;</button>
+                <button class="btn btn-sm" type="submit" title="Remove" data-confirm="Delete this {{ CURRENCY }}{{ e.amount|floatformat:2|intcomma }} log entry? Your quarterly totals will update automatically." data-confirm-title="Delete Log Entry" data-confirm-danger="1" data-confirm-label="Delete">&times;</button>
               </form>
               {% endif %}
             </td>
@@ -263,7 +263,7 @@
           {% if not ret or ret.is_editable %}
           <form method="post" action="{% url 'parish_log_delete' parish.pk e.pk %}" style="margin:0">
             {% csrf_token %}
-            <button class="btn btn-sm" style="padding:.25rem .5rem" type="submit" title="Remove">&times;</button>
+            <button class="btn btn-sm" style="padding:.25rem .5rem" type="submit" title="Remove" data-confirm="Delete this {{ CURRENCY }}{{ e.amount|floatformat:2|intcomma }} log entry? Your quarterly totals will update automatically." data-confirm-title="Delete Log Entry" data-confirm-danger="1" data-confirm-label="Delete">&times;</button>
           </form>
           {% endif %}
         </div>

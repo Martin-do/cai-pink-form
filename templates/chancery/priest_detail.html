@@ -38,7 +38,7 @@
         <p class="small" style="margin-bottom:.65rem">Linked to <span class="badge badge-submitted">{{ priest.user.email }}</span></p>
         <form method="post" action="{% url 'priest_unlink' priest.pk %}">
           {% csrf_token %}
-          <button class="btn btn-danger btn-sm" type="submit" data-loading-text="Unlinking...">Unlink login</button>
+          <button class="btn btn-danger btn-sm" type="submit" data-confirm="Unlink this priest's portal login ({{ priest.user.email }})? They will immediately lose parish access and return to Pending approval." data-confirm-title="Unlink Portal Login" data-confirm-danger="1" data-loading-text="Unlinking...">Unlink login</button>
         </form>
       {% else %}
         <p class="small muted">Not linked to a portal login yet. Approve their sign-up on the Priest Sign-ups page.</p>
@@ -66,7 +66,7 @@
                   {% csrf_token %}
                   <input type="hidden" name="next" value="{{ request.path }}">
                   <input type="date" name="end_date" value="{{ end_form.end_date.initial|date:'Y-m-d' }}" style="width:130px">
-                  <button class="btn btn-sm" type="submit" data-loading-text="Ending...">End</button>
+                  <button class="btn btn-sm" type="submit" data-confirm="End {{ priest }}'s active assignment at {{ a.parish.name }}?" data-confirm-title="End Parish Assignment" data-confirm-danger="1" data-loading-text="Ending...">End</button>
                 </form>
               {% endif %}
             </td>

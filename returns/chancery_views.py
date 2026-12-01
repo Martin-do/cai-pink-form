@@ -7,6 +7,7 @@ from decimal import Decimal
 
 import openpyxl
 from django.contrib import messages
+from django.core.paginator import Paginator
 from django.db.models import Prefetch, Sum
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -49,6 +50,14 @@ def chancery_dashboard(request):
     period = _selected_period(request)
     deanery_id = request.GET.get("deanery", "")
     status_filter = request.GET.get("status", "")
+    q = request.GET.get("q", "").strip()
+    per_page_choices = [15, 25, 50]
+    try:
+        per_page = int(request.GET.get("per_page") or 15)
+    except ValueError:
+        per_page = 15
+    if per_page not in per_page_choices:
+        per_page = 15
 
     parishes = (
         Parish.objects.filter(active=True, submits_returns=True)
@@ -132,7 +141,26 @@ def chancery_dashboard(request):
             continue
 
         head = p.head_assignments[0].priest if p.head_assignments else None
+        if q:
+            q_low = q.lower()
+            hay = f"{p.name} {p.deanery.name} {head or ''}".lower()
+            if q_low not in hay:
+                continue
         rows.append({"parish": p, "priest": head, "ret": ret, "state": state})
+
+    def _row_sort_key(item):
+        r = item["ret"]
+        par = item["parish"]
+        if r and r.submitted_at:
+            return (0, -r.submitted_at.timestamp(), par.name.lower())
+        if r:
+            ts = r.updated_at.timestamp() if r.updated_at else 0
+            return (1, -ts, par.name.lower())
+        return (2, par.deanery.order, par.name.lower())
+
+    rows.sort(key=_row_sort_key)
+    paginator = Paginator(rows, per_page)
+    page_obj = paginator.get_page(request.GET.get("page"))
 
     totals["surplus"] = totals["income"] - totals["expenditure"]
     totals["compliance_pct"] = (
@@ -160,7 +188,12 @@ def chancery_dashboard(request):
             "deaneries": Deanery.objects.all(),
             "deanery_id": deanery_id,
             "status_filter": status_filter,
-            "rows": rows,
+            "q": q,
+            "per_page": per_page,
+            "per_page_choices": per_page_choices,
+            "page_obj": page_obj,
+            "total_matching": paginator.count,
+            "rows": page_obj.object_list,
             "totals": totals,
             "attention": {
                 "received_awaiting": received_awaiting,
