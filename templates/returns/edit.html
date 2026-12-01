@@ -18,7 +18,9 @@
 
 <form id="return-form" method="post"
       data-levy-rate="{{ period.levy_rate }}"
-      data-opening="{{ ret.opening_balance }}">
+      data-opening="{{ ret.opening_balance }}"
+      data-live-return-id="{{ ret.pk }}"
+      data-live-return-status="{{ ret.status }}">
   {% csrf_token %}
   <input type="hidden" name="tab" id="active-tab-input" value="income">
 
@@ -323,7 +325,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{% static 'js/return_form.js' %}?v=20261201b"></script>
+<script src="{% static 'js/return_form.js' %}?v=20261201c"></script>
 {% endblock %}
 
 {% block mobile_nav %}

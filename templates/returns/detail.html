@@ -20,7 +20,7 @@
   <a class="btn btn-sm" style="flex:1" href="{% url 'return_xlsx' ret.pk %}" data-loading-link data-loading-text="Excel...">Excel</a>
 </div>
 
-<div class="kpi-grid kpi-grid-mobile-2">
+<div class="kpi-grid kpi-grid-mobile-2" data-live-return-id="{{ ret.pk }}" data-live-return-status="{{ ret.status }}">
   <div class="kpi-card">
     <div class="kpi-top"><span class="kpi-label">Opening Balance</span></div>
     <div class="kpi-value">{{ CURRENCY }}{{ ret.opening_balance|floatformat:2|intcomma }}</div>
@@ -91,6 +91,96 @@
         </div>
         {% endfor %}
       </div>
+      {% endif %}
+    </div>
+
+    <div class="panel panel-accent">
+      <div class="panel-header">
+        <div>
+          <h2>Mandatory Collections &amp; Mass Stipends</h2>
+          <div class="small muted">Dedicated breakdown of remitted collections and Mass intentions</div>
+        </div>
+        <div class="badge-stack">
+          <span class="badge badge-unlocked">Mandatory: {{ CURRENCY }}{{ mandatory_total|floatformat:2|intcomma }}</span>
+          <span class="badge badge-levy badge-plain">Stipends: {{ CURRENCY }}{{ stipend_total|floatformat:2|intcomma }}{% if stipend_mass_count %} ({{ stipend_mass_count }} Masses){% endif %}</span>
+        </div>
+      </div>
+
+      {% if mandatory_rows %}
+      <div class="desktop-table-wrap table-scroll">
+        <table>
+          <thead><tr><th>Mandatory Collection</th><th class="num">Central</th><th class="num">Outstation</th><th class="num">Other</th><th class="num">Total ({{ CURRENCY }})</th></tr></thead>
+          <tbody>
+            {% for r in mandatory_rows %}
+            <tr>
+              <td><strong>{{ r.line.label }}</strong>{% if r.notes %}<div class="small muted">{{ r.notes|join:"; " }}</div>{% endif %}</td>
+              <td class="num">{{ r.quarter.central|floatformat:2|intcomma }}</td>
+              <td class="num">{{ r.quarter.outstation|floatformat:2|intcomma }}</td>
+              <td class="num">{{ r.quarter.other|floatformat:2|intcomma }}</td>
+              <td class="num"><strong>{{ r.total|floatformat:2|intcomma }}</strong></td>
+            </tr>
+            {% endfor %}
+            <tr class="total-row">
+              <td colspan="4">TOTAL MANDATORY COLLECTIONS</td>
+              <td class="num">{{ mandatory_total|floatformat:2|intcomma }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="mobile-card-list">
+        {% for r in mandatory_rows %}
+        <div class="mobile-row-item">
+          <div class="mobile-row-main">
+            <div class="mobile-row-title">{{ r.line.label }}</div>
+            <div class="mobile-row-meta">{% if r.notes %}{{ r.notes|join:"; " }}{% else %}Mandatory Collection{% endif %}</div>
+          </div>
+          <div class="mobile-row-right"><strong>{{ CURRENCY }}{{ r.total|floatformat:2|intcomma }}</strong></div>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="panel-body" style="padding:.85rem 1.25rem"><span class="small muted">No Mandatory Collections reported on this return.</span></div>
+      {% endif %}
+
+      <div class="panel-header" style="border-top:1px solid var(--border-soft)">
+        <h3>Mass Stipends {% if stipend_mass_count %}<span class="small muted" style="font-weight:500">({{ stipend_mass_count }} Masses logged)</span>{% endif %}</h3>
+        <strong>{{ CURRENCY }}{{ stipend_total|floatformat:2|intcomma }}</strong>
+      </div>
+      {% if stipend_logs %}
+      <div class="desktop-table-wrap table-scroll">
+        <table>
+          <thead><tr><th>Date</th><th class="num">Masses</th><th>Details / Intentions</th><th class="num">Amount ({{ CURRENCY }})</th></tr></thead>
+          <tbody>
+            {% for l in stipend_logs %}
+            <tr>
+              <td class="small">{{ l.entry_date|date:"j M Y" }}</td>
+              <td class="num">{{ l.mass_count|default:"—" }}</td>
+              <td class="small">{{ l.note|default:"—" }}</td>
+              <td class="num"><strong>{{ l.amount|floatformat:2|intcomma }}</strong></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <div class="mobile-card-list">
+        {% for l in stipend_logs %}
+        <div class="mobile-row-item">
+          <div class="mobile-row-main">
+            <div class="mobile-row-title">{{ l.entry_date|date:"j M Y" }}{% if l.mass_count %} &middot; {{ l.mass_count }} Masses{% endif %}</div>
+            <div class="mobile-row-meta">{{ l.note|default:"Mass Stipend" }}</div>
+          </div>
+          <div class="mobile-row-right"><strong>{{ CURRENCY }}{{ l.amount|floatformat:2|intcomma }}</strong></div>
+        </div>
+        {% endfor %}
+      </div>
+      {% elif stipend_rows %}
+      <div class="panel-body" style="padding:.8rem 1.25rem">
+        {% for r in stipend_rows %}
+          <div class="small">Sheet Total: <strong>{{ CURRENCY }}{{ r.total|floatformat:2|intcomma }}</strong>{% if r.notes %} &middot; <span class="muted">{{ r.notes|join:"; " }}</span>{% endif %}</div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="panel-body" style="padding:.8rem 1.25rem"><span class="small muted">No Mass Stipends reported on this return.</span></div>
       {% endif %}
     </div>
 

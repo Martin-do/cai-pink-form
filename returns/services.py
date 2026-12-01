@@ -303,7 +303,13 @@ def submit_return(ret, user):
         f"Your {ret.period.label} return has been received by the Chancery Finance Office and is awaiting review.",
         kind=PortalNotification.KIND_STATUS,
         link=f"/returns/{ret.pk}/",
-        send_email=False,
+        send_email=True,
+    )
+    notify_chancery_staff(
+        f"New Submission: {ret.parish} ({ret.period})",
+        f"{ret.parish} submitted its {ret.period.label} return (Income ₦{ret.total_income:,.2f}; Net Levy ₦{ret.net_levy:,.2f}).",
+        link=f"/returns/{ret.pk}/",
+        send_email=True,
     )
     _refresh_next_quarter(ret, user)
     return ret
@@ -598,33 +604,120 @@ def build_log_rollups(parish, period):
     }
 
 
-def notify_parish_priests(parish, title, body, kind=PortalNotification.KIND_ANNOUNCEMENT,
-                          link="", send_email=True):
+def render_personalized(text, parish, priest=None, period=None, ret=None):
+    """Safely substitute dynamic placeholders without raising on stray braces."""
+    if not text:
+        return ""
+    replacements = {
+        "{priest_name}": str(priest) if priest else "Rev. Father",
+        "{parish_name}": str(parish),
+        "{deanery}": str(parish.deanery) if getattr(parish, "deanery", None) else "",
+        "{period}": period.label if period else "",
+        "{due_date}": period.due_date.strftime("%d %B %Y") if period else "",
+        "{levy_outstanding}": f"₦{ret.levy_outstanding:,.2f}" if ret else "₦0.00",
+    }
+    out = text
+    for token, val in replacements.items():
+        out = out.replace(token, val)
+    return out
+
+
+def notify_parish_priests(
+    parish,
+    title,
+    body,
+    kind=PortalNotification.KIND_ANNOUNCEMENT,
+    link="",
+    send_email=True,
+    personalize=False,
+    period=None,
+    ret=None,
+):
     """Create in-portal notifications for active assigned priests and optionally email them."""
-    assignments = parish.assignments.filter(Assignment.active_q()).select_related("priest__user")
-    emails = set()
+    assignments = list(parish.assignments.filter(Assignment.active_q()).select_related("priest__user"))
+    head_priest = next((a.priest for a in assignments if a.can_submit), assignments[0].priest if assignments else None)
+    emails_generic = set()
     created = 0
     seen_users = set()
+
     for a in assignments:
         u = a.priest.user
+        p_title = render_personalized(title, parish, a.priest, period, ret) if personalize else title
+        p_body = render_personalized(body, parish, a.priest, period, ret) if personalize else body
         if u and u.is_active and u.id not in seen_users:
             seen_users.add(u.id)
             PortalNotification.objects.create(
-                user=u, parish=parish, kind=kind, title=title[:180], body=body, link=link[:255]
+                user=u, parish=parish, kind=kind, title=p_title[:180], body=p_body, link=link[:255]
             )
             created += 1
-            if u.email:
-                emails.add(u.email)
+            recipient = u.email or a.priest.email
+            if send_email and recipient:
+                if personalize:
+                    send_mail(
+                        subject=f"[{settings.DIOCESE_NAME}] {p_title}",
+                        message=f"{p_body}\n\nOpen portal: {settings.SITE_URL}{link}",
+                        from_email=None,
+                        recipient_list=[recipient],
+                        fail_silently=True,
+                    )
+                else:
+                    emails_generic.add(recipient)
         elif a.priest.email:
-            emails.add(a.priest.email)
+            if personalize and send_email:
+                send_mail(
+                    subject=f"[{settings.DIOCESE_NAME}] {p_title}",
+                    message=f"{p_body}\n\nOpen portal: {settings.SITE_URL}{link}",
+                    from_email=None,
+                    recipient_list=[a.priest.email],
+                    fail_silently=True,
+                )
+            else:
+                emails_generic.add(a.priest.email)
+
     if parish.email:
-        emails.add(parish.email)
+        if personalize and send_email and parish.email not in {a.priest.email for a in assignments}:
+            p_title = render_personalized(title, parish, head_priest, period, ret)
+            p_body = render_personalized(body, parish, head_priest, period, ret)
+            send_mail(
+                subject=f"[{settings.DIOCESE_NAME}] {p_title}",
+                message=f"{p_body}\n\nOpen portal: {settings.SITE_URL}{link}",
+                from_email=None,
+                recipient_list=[parish.email],
+                fail_silently=True,
+            )
+        elif not personalize:
+            emails_generic.add(parish.email)
+
+    if send_email and emails_generic and not personalize:
+        send_mail(
+            subject=f"[{settings.DIOCESE_NAME}] {title}",
+            message=f"{body}\n\nOpen portal: {settings.SITE_URL}{link}",
+            from_email=None,
+            recipient_list=sorted(emails_generic),
+            fail_silently=True,
+        )
+    return created
+
+
+def notify_chancery_staff(title, body, link="", send_email=True):
+    """Send in-portal notification & email to active Chancery staff users."""
+    from django.contrib.auth import get_user_model
+
+    UserModel = get_user_model()
+    staff = list(UserModel.objects.filter(is_staff=True, is_active=True))
+    emails = []
+    for u in staff:
+        PortalNotification.objects.create(
+            user=u, kind=PortalNotification.KIND_STATUS, title=title[:180], body=body, link=link[:255]
+        )
+        if u.email:
+            emails.append(u.email)
     if send_email and emails:
         send_mail(
             subject=f"[{settings.DIOCESE_NAME}] {title}",
             message=f"{body}\n\nOpen portal: {settings.SITE_URL}{link}",
             from_email=None,
-            recipient_list=sorted(emails),
+            recipient_list=sorted(set(emails)),
             fail_silently=True,
         )
-    return created
+    return len(staff)

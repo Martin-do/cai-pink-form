@@ -34,9 +34,28 @@
   <div class="panel panel-accent">
     <div class="panel-header">
       <h2>Income Register Structure</h2>
-      <div class="search-box" style="max-width:210px">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        <input type="text" placeholder="Filter income..." data-table-search="#pink-inc-table, #pink-inc-mobile">
+    </div>
+    <div class="filter-bar" style="margin:0;border:none;border-bottom:1px solid var(--border-soft);border-radius:0;box-shadow:none;padding:.75rem 1rem">
+      <div class="filter-field search-box" style="min-width:160px">
+        <div style="position:relative">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input id="pink-inc-search" type="text" placeholder="Filter income...">
+        </div>
+      </div>
+      <div class="filter-field" style="min-width:140px;flex:1 1 140px">
+        <select id="pink-inc-group">
+          <option value="">All groups</option>
+          {% for g in income_groups %}
+            <option value="{{ g }}">{{ g }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="filter-field" style="min-width:115px;flex:0 1 125px">
+        <select id="pink-inc-levy">
+          <option value="">All levy</option>
+          <option value="levy">25% Levyable</option>
+          <option value="exempt">Exempt</option>
+        </select>
       </div>
     </div>
     <div class="desktop-table-wrap table-scroll">
@@ -44,7 +63,7 @@
         <thead><tr><th>Code</th><th>Group</th><th>Line Item</th><th>Levy</th></tr></thead>
         <tbody>
           {% for li in income_lines %}
-          <tr data-searchable="{{ li.code }} {{ li.group }} {{ li.label }}">
+          <tr data-searchable="{{ li.code }} {{ li.group }} {{ li.label }}" data-group="{{ li.group }}" data-levy="{% if li.is_levyable %}levy{% else %}exempt{% endif %}">
             <td class="small muted">{{ li.code }}</td>
             <td class="small">{{ li.group }}</td>
             <td><strong>{{ li.label }}</strong></td>
@@ -56,7 +75,7 @@
     </div>
     <div id="pink-inc-mobile" class="mobile-card-list">
       {% for li in income_lines %}
-      <div class="mobile-row-item" data-searchable="{{ li.code }} {{ li.group }} {{ li.label }}">
+      <div class="mobile-row-item" data-searchable="{{ li.code }} {{ li.group }} {{ li.label }}" data-group="{{ li.group }}" data-levy="{% if li.is_levyable %}levy{% else %}exempt{% endif %}">
         <div class="mobile-row-main">
           <div class="mobile-row-title">{{ li.label }}</div>
           <div class="mobile-row-meta">{{ li.code }} &middot; {{ li.group }}</div>
@@ -72,9 +91,21 @@
   <div class="panel panel-accent">
     <div class="panel-header">
       <h2>Expenditure Register Structure</h2>
-      <div class="search-box" style="max-width:210px">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        <input type="text" placeholder="Filter expenses..." data-table-search="#pink-exp-table, #pink-exp-mobile">
+    </div>
+    <div class="filter-bar" style="margin:0;border:none;border-bottom:1px solid var(--border-soft);border-radius:0;box-shadow:none;padding:.75rem 1rem">
+      <div class="filter-field search-box" style="min-width:160px">
+        <div style="position:relative">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input id="pink-exp-search" type="text" placeholder="Filter expenses...">
+        </div>
+      </div>
+      <div class="filter-field" style="min-width:140px;flex:1 1 150px">
+        <select id="pink-exp-group">
+          <option value="">All groups</option>
+          {% for g in expense_groups %}
+            <option value="{{ g }}">{{ g }}</option>
+          {% endfor %}
+        </select>
       </div>
     </div>
     <div class="desktop-table-wrap table-scroll">
@@ -82,7 +113,7 @@
         <thead><tr><th>Code</th><th>Group</th><th>Heading</th></tr></thead>
         <tbody>
           {% for li in expense_lines %}
-          <tr data-searchable="{{ li.code }} {{ li.group }} {{ li.label }}">
+          <tr data-searchable="{{ li.code }} {{ li.group }} {{ li.label }}" data-group="{{ li.group }}">
             <td class="small muted">{{ li.code }}</td>
             <td class="small">{{ li.group }}</td>
             <td><strong>{{ li.label }}</strong></td>
@@ -93,7 +124,7 @@
     </div>
     <div id="pink-exp-mobile" class="mobile-card-list">
       {% for li in expense_lines %}
-      <div class="mobile-row-item" data-searchable="{{ li.code }} {{ li.group }} {{ li.label }}">
+      <div class="mobile-row-item" data-searchable="{{ li.code }} {{ li.group }} {{ li.label }}" data-group="{{ li.group }}">
         <div class="mobile-row-main">
           <div class="mobile-row-title">{{ li.label }}</div>
           <div class="mobile-row-meta">{{ li.code }} &middot; {{ li.group }}</div>
@@ -103,4 +134,35 @@
     </div>
   </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  function bindFilter(searchId, groupId, levyId, targets) {
+    const s = document.getElementById(searchId);
+    const g = document.getElementById(groupId);
+    const l = levyId ? document.getElementById(levyId) : null;
+    const boxes = document.querySelectorAll(targets);
+    function apply() {
+      const q = (s && s.value || "").trim().toLowerCase();
+      const grp = g ? g.value : "";
+      const lv = l ? l.value : "";
+      boxes.forEach((box) => {
+        box.querySelectorAll("[data-searchable]").forEach((row) => {
+          const textOk = !q || row.dataset.searchable.toLowerCase().includes(q);
+          const grpOk = !grp || row.dataset.group === grp;
+          const lvOk = !lv || row.dataset.levy === lv;
+          row.style.display = (textOk && grpOk && lvOk) ? "" : "none";
+        });
+      });
+    }
+    if (s) s.addEventListener("input", apply);
+    if (g) g.addEventListener("change", apply);
+    if (l) l.addEventListener("change", apply);
+  }
+  bindFilter("pink-inc-search", "pink-inc-group", "pink-inc-levy", "#pink-inc-table, #pink-inc-mobile");
+  bindFilter("pink-exp-search", "pink-exp-group", null, "#pink-exp-table, #pink-exp-mobile");
+})();
+</script>
 {% endblock %}

@@ -10,6 +10,7 @@ urlpatterns = [
     path("portal/parish/<int:parish_id>/custom-expense/", views.parish_custom_expense_create, name="parish_custom_expense_create"),
     path("portal/parish/<int:parish_id>/reports/", views.parish_reports, name="parish_reports"),
     path("portal/notifications/read/", views.notifications_mark_read, name="notifications_mark_read"),
+    path("portal/live-status/", views.live_status_poll, name="live_status_poll"),
     path("parishes/<int:parish_id>/returns/", views.parish_history, name="parish_history"),
     path("parishes/<int:parish_id>/returns/<int:period_id>/edit/", views.return_edit, name="return_edit"),
     path("returns/<int:pk>/", views.return_detail, name="return_detail"),

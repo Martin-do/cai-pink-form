@@ -439,4 +439,110 @@
       });
     }
   }
+
+  // 8. Live status change & notification polling (15s interval while tab is visible)
+  if (document.body.dataset.auth === "1") {
+    const liveEl = document.querySelector("[data-live-return-id]");
+    const liveReturnId = liveEl ? liveEl.dataset.liveReturnId : "";
+    let knownStatus = liveEl ? liveEl.dataset.liveReturnStatus : "";
+    let lastNotifId = null;
+    let promptShown = false;
+
+    function ensureToastStack() {
+      let stack = document.querySelector(".toast-stack");
+      if (!stack) {
+        stack = document.createElement("ul");
+        stack.className = "toast-stack no-print";
+        stack.setAttribute("aria-live", "polite");
+        document.body.appendChild(stack);
+      }
+      return stack;
+    }
+
+    function updateBellCount(count) {
+      const btn = document.querySelector("[data-bell-toggle]");
+      if (!btn) return;
+      let badge = btn.querySelector(".bell-count");
+      if (count > 0) {
+        if (!badge) {
+          badge = document.createElement("span");
+          badge.className = "bell-count";
+          btn.appendChild(badge);
+        }
+        badge.textContent = String(count);
+      } else if (badge) {
+        badge.remove();
+      }
+    }
+
+    function showLiveStatusBanner(statusDisplay) {
+      if (promptShown) return;
+      promptShown = true;
+      const content = document.querySelector(".page-content");
+      if (!content) return;
+      const banner = document.createElement("div");
+      banner.className = "live-update-banner no-print";
+      banner.innerHTML =
+        '<div><strong>Status updated:</strong> This return is now <strong></strong>.</div>' +
+        '<button type="button" class="btn btn-primary btn-sm" data-live-reload>Reload page now</button>';
+      banner.querySelector("strong:last-of-type").textContent = statusDisplay;
+      banner.querySelector("[data-live-reload]").addEventListener("click", function () {
+        window.location.reload();
+      });
+      content.prepend(banner);
+      // Auto-reload smoothly if not on an editable return form with unsaved input
+      const hasDirtyInput = document.getElementById("autosave-status") &&
+        (document.getElementById("autosave-status").textContent || "").includes("Unsaved");
+      if (!hasDirtyInput) {
+        setTimeout(function () { window.location.reload(); }, 2800);
+      }
+    }
+
+    function showNotificationToast(n) {
+      const stack = ensureToastStack();
+      const li = document.createElement("li");
+      li.className = "toast info";
+      li.innerHTML =
+        '<div><strong style="display:block"></strong><span class="small"></span></div>' +
+        '<button type="button" class="toast-close" aria-label="Dismiss">&times;</button>';
+      li.querySelector("strong").textContent = n.title;
+      li.querySelector("span").textContent = n.body || "";
+      li.querySelector(".toast-close").addEventListener("click", function (e) {
+        e.stopPropagation();
+        li.remove();
+      });
+      if (n.link) {
+        li.style.cursor = "pointer";
+        li.addEventListener("click", function () { window.location.href = n.link; });
+      }
+      stack.appendChild(li);
+      setTimeout(function () { li.remove(); }, 7000);
+    }
+
+    async function pollLiveStatus(isInitial) {
+      if (document.hidden) return;
+      try {
+        const url = "/portal/live-status/" + (liveReturnId ? "?return_id=" + encodeURIComponent(liveReturnId) : "");
+        const resp = await fetch(url, { credentials: "same-origin", headers: { "X-Requested-With": "XMLHttpRequest" } });
+        if (!resp.ok) return;
+        const data = await resp.json();
+        updateBellCount(data.unread_count || 0);
+        if (liveReturnId && data.return_status && knownStatus && data.return_status !== knownStatus) {
+          knownStatus = data.return_status;
+          showLiveStatusBanner(data.return_status_display || data.return_status);
+        }
+        if (data.latest && data.latest.id) {
+          if (!isInitial && lastNotifId !== null && data.latest.id !== lastNotifId) {
+            showNotificationToast(data.latest);
+          }
+          lastNotifId = data.latest.id;
+        } else if (isInitial) {
+          lastNotifId = 0;
+        }
+      } catch (_) {}
+    }
+
+    pollLiveStatus(true);
+    setInterval(function () { pollLiveStatus(false); }, 15000);
+  }
 })();

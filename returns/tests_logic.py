@@ -324,3 +324,60 @@ class LogToSheetTests(LogicBase):
         )
         self.assertEqual(r_locked.status_code, 400)
         self.assertFalse(r_locked.json()["ok"])
+
+    def test_mandatory_stipend_detail_live_poll_emails_and_personalized_announcements(self):
+        from django.core import mail
+
+        # Log Mandatory + Mass Stipends (with 5 Masses) and submit -> verifies email sent & detail context
+        epiphany = LineItem.objects.get(code="IM01")
+        with mock.patch("returns.views.timezone.localdate", return_value=datetime.date(2026, 2, 10)):
+            self.client.force_login(self.user)
+            self.client.post(reverse("parish_log", args=[self.parish.pk]), {
+                "tab": "mandatory", "period_id": self.q1.pk, "amount": "45,000",
+                "entry_date": "2026-02-01", "mandatory_line_id": epiphany.pk,
+            })
+            self.client.post(reverse("parish_log", args=[self.parish.pk]), {
+                "tab": "stipends", "period_id": self.q1.pk, "amount": "15,000",
+                "entry_date": "2026-02-05", "mass_count": "5", "note": "Requiem Masses",
+            })
+
+        ret = QuarterlyReturn.objects.get(parish=self.parish, period=self.q1)
+        mail.outbox.clear()
+        services.submit_return(ret, self.user)
+        # Priest confirmation email + Chancery alert email
+        self.assertGreaterEqual(len(mail.outbox), 2)
+
+        # Return detail exposes mandatory & stipend breakdowns separately
+        self.client.force_login(self.admin)
+        detail = self.client.get(reverse("return_detail", args=[ret.pk]))
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(detail.context["mandatory_total"], D("45000.00"))
+        self.assertEqual(detail.context["stipend_total"], D("15000.00"))
+        self.assertEqual(detail.context["stipend_mass_count"], 5)
+
+        # Unlock return -> email + live_status_poll reflects new status for priest
+        mail.outbox.clear()
+        services.unlock_return(ret, self.admin, "Fix mandatory note")
+        self.assertEqual(len(mail.outbox), 1)
+        self.client.force_login(self.user)
+        poll = self.client.get(reverse("live_status_poll") + f"?return_id={ret.pk}").json()
+        self.assertEqual(poll["return_status"], QuarterlyReturn.STATUS_UNLOCKED)
+        self.assertGreaterEqual(poll["unread_count"], 1)
+
+        # Personalized broadcast targeted to selected parish only
+        dean = self.parish.deanery
+        other_parish = Parish.objects.create(name="St. Other", deanery=dean, email="other@example.com")
+        mail.outbox.clear()
+        self.client.force_login(self.admin)
+        self.client.post(reverse("announcement_push"), {
+            "audience": "selected",
+            "parish_ids": [self.parish.pk],
+            "title": "Action for {parish_name}",
+            "body": "Dear {priest_name}, owing {levy_outstanding} in {period}.",
+            "send_email": "on",
+        })
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [self.user.email])
+        self.assertIn("St Test", mail.outbox[0].subject)
+        self.assertIn("Fr. Test Priest", mail.outbox[0].body)
+        self.assertIn("Q2 2026", mail.outbox[0].body)

@@ -1936,3 +1936,62 @@ a.bell-item:hover {
 @media (max-width: 1024px) {
   .grid-layout-periods { grid-template-columns: 1fr; }
 }
+
+/* =========================================================================
+   MILLIONS-SCALE NUMBERS, RECIPIENT PICKER & LIVE STATUS UPDATES
+   ========================================================================= */
+.kpi-card { min-width: 0; }
+.kpi-value {
+  font-size: clamp(1.08rem, 2.1vw, 1.44rem);
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+}
+.mobile-metric-val {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.quarter-live-strip > div { min-width: 0; }
+.quarter-live-strip strong {
+  display: block;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+input.money { width: 118px; font-size: 12.5px; }
+td.num { overflow-wrap: normal; }
+@media (max-width: 768px) {
+  .kpi-grid-mobile-2 .kpi-value { font-size: clamp(.95rem, 4vw, 1.12rem); }
+}
+
+.recipient-picker {
+  max-height: 190px;
+  overflow-y: auto;
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius-sm);
+  background: var(--input-bg);
+  padding: .45rem .65rem;
+  display: grid;
+  gap: .4rem;
+}
+.preview-card {
+  margin-top: .65rem;
+  padding: .7rem .85rem;
+  border-radius: 10px;
+  border: 1px solid var(--rose-border);
+  background: var(--rose-soft);
+}
+
+.live-update-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  flex-wrap: wrap;
+  padding: .8rem 1rem;
+  margin-bottom: 1rem;
+  border-radius: 12px;
+  background: var(--amber-soft);
+  border: 1px solid var(--amber);
+  color: var(--ink);
+  box-shadow: var(--shadow-md);
+  animation: toast-in .22s ease;
+}

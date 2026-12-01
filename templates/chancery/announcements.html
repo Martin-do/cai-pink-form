@@ -26,13 +26,49 @@
             {% endfor %}
           </select>
         </div>
+
+        <div class="form-row" id="selected-parishes-wrap" style="display:none">
+          <div class="flex-between" style="margin-bottom:.35rem">
+            <label style="margin:0">Select Target Parishes (<span id="selected-parish-count">0</span>)</label>
+            <div style="display:flex;gap:.35rem">
+              <button type="button" class="btn btn-sm" style="padding:2px 8px;font-size:11px" id="pick-all-parishes">Select all</button>
+              <button type="button" class="btn btn-sm" style="padding:2px 8px;font-size:11px" id="clear-all-parishes">Clear</button>
+            </div>
+          </div>
+          <input type="text" id="recipient-filter" placeholder="Filter parishes..." style="margin-bottom:.45rem">
+          <div class="recipient-picker" id="recipient-picker">
+            {% for p in parishes %}
+            <label class="checkbox-row recipient-option" data-label="{{ p.name|lower }} {{ p.deanery.name|lower }}">
+              <input type="checkbox" name="parish_ids" value="{{ p.pk }}">
+              <span><strong>{{ p.name }}</strong> <span class="small muted">({{ p.deanery.name }})</span></span>
+            </label>
+            {% endfor %}
+          </div>
+        </div>
+
         <div class="form-row">
           <label for="id_title">Subject / Headline</label>
-          <input id="id_title" type="text" name="title" required placeholder="e.g. Reminder: Mission Sunday Collection This Sunday">
+          <input id="id_title" type="text" name="title" required placeholder="e.g. Reminder: {period} Returns for {parish_name}">
         </div>
         <div class="form-row">
-          <label for="id_body">Message</label>
-          <textarea id="id_body" name="body" rows="4" required placeholder="Write the announcement or reminder for parish priests..."></textarea>
+          <div class="flex-between" style="margin-bottom:.3rem">
+            <label for="id_body" style="margin:0">Message</label>
+            <span class="small muted">Click tag to personalize</span>
+          </div>
+          <textarea id="id_body" name="body" rows="4" required placeholder="Dear {priest_name}, kindly submit {period} returns for {parish_name} by {due_date}..."></textarea>
+          <div class="chip-row" style="margin-top:.45rem">
+            <button type="button" class="chip-btn" data-insert-token="{priest_name}">+ {priest_name}</button>
+            <button type="button" class="chip-btn" data-insert-token="{parish_name}">+ {parish_name}</button>
+            <button type="button" class="chip-btn" data-insert-token="{deanery}">+ {deanery}</button>
+            <button type="button" class="chip-btn" data-insert-token="{period}">+ {period}</button>
+            <button type="button" class="chip-btn" data-insert-token="{due_date}">+ {due_date}</button>
+            <button type="button" class="chip-btn" data-insert-token="{levy_outstanding}">+ {levy_outstanding}</button>
+          </div>
+          <div class="preview-card" id="announcement-preview" style="display:none">
+            <div class="small" style="font-weight:700;color:var(--rose-700);margin-bottom:.2rem">Sample Personalized Preview</div>
+            <div class="small" id="preview-subject" style="font-weight:600;margin-bottom:.15rem"></div>
+            <div class="small muted" id="preview-body" style="white-space:pre-line"></div>
+          </div>
         </div>
         <div class="form-row">
           <label style="display:flex;gap:.5rem;align-items:center;cursor:pointer">
@@ -90,16 +126,101 @@
 <script>
 (function() {
   const aud = document.getElementById("id_audience");
-  const wrap = document.getElementById("deanery-field-wrap");
-  const sel = document.getElementById("id_deanery");
-  if (!aud || !wrap || !sel) return;
-  function sync() {
+  const deaneryWrap = document.getElementById("deanery-field-wrap");
+  const deanerySel = document.getElementById("id_deanery");
+  const selWrap = document.getElementById("selected-parishes-wrap");
+  const filterInp = document.getElementById("recipient-filter");
+  const countEl = document.getElementById("selected-parish-count");
+  const boxes = Array.from(document.querySelectorAll('#recipient-picker input[type="checkbox"]'));
+  const titleInp = document.getElementById("id_title");
+  const bodyInp = document.getElementById("id_body");
+  const previewBox = document.getElementById("announcement-preview");
+  const previewSubj = document.getElementById("preview-subject");
+  const previewBody = document.getElementById("preview-body");
+
+  function syncAudience() {
+    if (!aud) return;
     const isDeanery = aud.value === "deanery";
-    wrap.classList.toggle("field-muted", !isDeanery);
-    sel.disabled = !isDeanery;
+    const isSelected = aud.value === "selected";
+    if (deaneryWrap && deanerySel) {
+      deaneryWrap.style.display = isSelected ? "none" : "";
+      deaneryWrap.classList.toggle("field-muted", !isDeanery);
+      deanerySel.disabled = !isDeanery;
+    }
+    if (selWrap) selWrap.style.display = isSelected ? "" : "none";
   }
-  aud.addEventListener("change", sync);
-  sync();
+
+  function updateCount() {
+    if (countEl) countEl.textContent = boxes.filter(b => b.checked).length;
+  }
+
+  if (aud) {
+    aud.addEventListener("change", syncAudience);
+    syncAudience();
+  }
+  boxes.forEach(b => b.addEventListener("change", updateCount));
+  if (filterInp) {
+    filterInp.addEventListener("input", () => {
+      const q = filterInp.value.trim().toLowerCase();
+      document.querySelectorAll(".recipient-option").forEach(lbl => {
+        lbl.style.display = !q || lbl.dataset.label.includes(q) ? "" : "none";
+      });
+    });
+  }
+  const pickAll = document.getElementById("pick-all-parishes");
+  const clearAll = document.getElementById("clear-all-parishes");
+  if (pickAll) pickAll.addEventListener("click", () => {
+    document.querySelectorAll(".recipient-option").forEach(lbl => {
+      if (lbl.style.display !== "none") lbl.querySelector("input").checked = true;
+    });
+    updateCount();
+  });
+  if (clearAll) clearAll.addEventListener("click", () => {
+    boxes.forEach(b => (b.checked = false));
+    updateCount();
+  });
+
+  let activeInput = bodyInp;
+  if (titleInp) titleInp.addEventListener("focus", () => (activeInput = titleInp));
+  if (bodyInp) bodyInp.addEventListener("focus", () => (activeInput = bodyInp));
+
+  function personalizeSample(text) {
+    return (text || "")
+      .replaceAll("{priest_name}", "Fr. John Sample")
+      .replaceAll("{parish_name}", "St. Mary's Cathedral, Oke-Paadi")
+      .replaceAll("{deanery}", "Oke-Paadi Deanery")
+      .replaceAll("{period}", "{{ active_period.label|default:'Q4 2026 (Oct–Dec)' }}")
+      .replaceAll("{due_date}", "{{ active_period.due_date|date:'d F Y'|default:'30 January 2027' }}")
+      .replaceAll("{levy_outstanding}", "₦125,000.00");
+  }
+
+  function updatePreview() {
+    if (!previewBox || !titleInp || !bodyInp) return;
+    const t = titleInp.value.trim(), b = bodyInp.value.trim();
+    const hasToken = /\{(priest_name|parish_name|deanery|period|due_date|levy_outstanding)\}/.test(t + " " + b);
+    previewBox.style.display = hasToken ? "" : "none";
+    if (hasToken) {
+      previewSubj.textContent = personalizeSample(t);
+      previewBody.textContent = personalizeSample(b);
+    }
+  }
+
+  document.querySelectorAll("[data-insert-token]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const target = activeInput || bodyInp;
+      if (!target) return;
+      const tok = btn.dataset.insertToken;
+      const start = target.selectionStart || target.value.length;
+      const end = target.selectionEnd || target.value.length;
+      target.value = target.value.slice(0, start) + tok + target.value.slice(end);
+      target.focus();
+      target.selectionStart = target.selectionEnd = start + tok.length;
+      updatePreview();
+    });
+  });
+
+  if (titleInp) titleInp.addEventListener("input", updatePreview);
+  if (bodyInp) bodyInp.addEventListener("input", updatePreview);
 })();
 </script>
 {% endblock %}

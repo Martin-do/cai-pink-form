@@ -1,4 +1,5 @@
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db.models import Q
 from django.http import Http404, JsonResponse
@@ -154,11 +155,31 @@ def return_detail(request, pk):
     if not can_view_parish(request.user, ret.parish):
         raise PermissionDenied("You do not have access to this parish's returns.")
     sheet = services.build_sheet(ret)
+    mandatory_rows = [
+        r for r in sheet["income_groups"].get("Mandatory Collections", []) if r["total"] or r["notes"]
+    ]
+    mandatory_total = sum((r["total"] for r in mandatory_rows), services.ZERO)
+    stipend_rows = [
+        r for r in sheet["income_groups"].get("Mass Stipends", []) if r["total"] or r["notes"]
+    ]
+    stipend_total = sum((r["total"] for r in stipend_rows), services.ZERO)
+    stipend_logs = list(
+        ParishLogEntry.objects.filter(
+            parish=ret.parish, period=ret.period, tab=ParishLogEntry.TAB_STIPENDS
+        ).order_by("-entry_date", "-created_at")
+    )
+    stipend_mass_count = sum((l.mass_count or 0) for l in stipend_logs)
     ctx = {
         "ret": ret, "sheet": sheet, "period": ret.period, "parish": ret.parish,
         "can_edit": ret.is_editable and can_edit_parish(request.user, ret.parish),
         "audit": ret.audit.select_related("actor")[:50],
         "payments": ret.payments.select_related("recorded_by"),
+        "mandatory_rows": mandatory_rows,
+        "mandatory_total": mandatory_total,
+        "stipend_rows": stipend_rows,
+        "stipend_total": stipend_total,
+        "stipend_logs": stipend_logs,
+        "stipend_mass_count": stipend_mass_count,
     }
     if is_chancery(request.user):
         from .forms import LevyPaymentForm, UnlockForm, WaiverForm
@@ -396,3 +417,33 @@ def notifications_mark_read(request):
     PortalNotification.objects.filter(user=request.user, is_read=False).update(is_read=True)
     nxt = request.POST.get("next") or request.META.get("HTTP_REFERER") or "/portal/"
     return redirect(nxt)
+
+
+@login_required
+def live_status_poll(request):
+    """Lightweight poll endpoint returning unread notification count & active return status."""
+    unread_qs = PortalNotification.objects.filter(user=request.user, is_read=False)
+    latest_obj = unread_qs.first()
+    latest = None
+    if latest_obj:
+        latest = {
+            "id": latest_obj.pk,
+            "title": latest_obj.title,
+            "body": latest_obj.body[:140],
+            "kind": latest_obj.kind,
+            "link": latest_obj.link,
+        }
+    return_status = None
+    return_status_display = None
+    rid = request.GET.get("return_id")
+    if rid and rid.isdigit():
+        ret = QuarterlyReturn.objects.select_related("parish").filter(pk=int(rid)).first()
+        if ret and can_view_parish(request.user, ret.parish):
+            return_status = ret.status
+            return_status_display = ret.get_status_display()
+    return JsonResponse({
+        "unread_count": unread_qs.count(),
+        "latest": latest,
+        "return_status": return_status,
+        "return_status_display": return_status_display,
+    })

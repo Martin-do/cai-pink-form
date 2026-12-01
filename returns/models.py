@@ -409,10 +409,12 @@ class Announcement(models.Model):
     AUDIENCE_ALL = "all"
     AUDIENCE_DEANERY = "deanery"
     AUDIENCE_PENDING = "pending"
+    AUDIENCE_SELECTED = "selected"
     AUDIENCE_CHOICES = [
         (AUDIENCE_ALL, "All Active Parishes"),
         (AUDIENCE_PENDING, "Parishes Not Yet Submitted"),
         (AUDIENCE_DEANERY, "Specific Deanery"),
+        (AUDIENCE_SELECTED, "Selected Parishes / Priests"),
     ]
 
     title = models.CharField(max_length=180)

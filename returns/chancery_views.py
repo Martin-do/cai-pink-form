@@ -287,6 +287,14 @@ def return_waive(request, pk):
         messages.error(request, str(exc))
     else:
         messages.success(request, "Cathedraticum waiver updated.")
+        services.notify_parish_priests(
+            ret.parish,
+            f"Waiver Updated: {ret.period}",
+            f"Chancery updated the Cathedraticum waiver for {ret.period.label} (waived ₦{ret.waiver_amount:,.2f}; net payable ₦{ret.net_levy:,.2f}).",
+            kind=PortalNotification.KIND_STATUS,
+            link=f"/returns/{ret.pk}/",
+            send_email=True,
+        )
     return redirect("return_detail", pk=pk)
 
 
@@ -307,6 +315,14 @@ def return_payment(request, pk):
         request.user,
         "payment_recorded",
         f"₦{payment.amount:,.2f} ({payment.get_method_display()}) ref: {payment.reference or '—'}",
+    )
+    services.notify_parish_priests(
+        ret.parish,
+        f"Payment Recorded: {ret.period}",
+        f"Chancery recorded a Cathedraticum payment of ₦{payment.amount:,.2f} ({payment.get_method_display()}) for {ret.period.label}. Balance outstanding: ₦{ret.levy_outstanding:,.2f}.",
+        kind=PortalNotification.KIND_STATUS,
+        link=f"/returns/{ret.pk}/",
+        send_email=True,
     )
     messages.success(request, f"Payment of ₦{payment.amount:,.2f} recorded.")
     return redirect("return_detail", pk=pk)
@@ -381,17 +397,21 @@ def line_items(request):
 
 @chancery_required
 def chancery_pink_sheet(request):
-    """Direct preview of the Pink Sheet structure inside the Chancery portal."""
+    """Direct preview of the Sheet structure inside the Chancery portal."""
     income_lines = list(LineItem.objects.filter(kind=LineItem.KIND_INCOME, active=True))
     expense_lines = list(LineItem.objects.filter(kind=LineItem.KIND_EXPENSE, active=True))
     levy_count = sum(1 for li in income_lines if li.is_levyable)
     mandatory_count = sum(1 for li in income_lines if li.group == "Mandatory Collections")
+    income_groups = list(dict.fromkeys(li.group for li in income_lines if li.group))
+    expense_groups = list(dict.fromkeys(li.group for li in expense_lines if li.group))
     return render(
         request,
         "chancery/pink_sheet.html",
         {
             "income_lines": income_lines,
             "expense_lines": expense_lines,
+            "income_groups": income_groups,
+            "expense_groups": expense_groups,
             "levy_count": levy_count,
             "mandatory_count": mandatory_count,
         },
@@ -631,6 +651,8 @@ def mandatory_push(request):
 
 @chancery_required
 def chancery_announcements(request):
+    parishes = list(Parish.objects.filter(active=True).select_related("deanery").order_by("name"))
+    active_period = services.period_for_today()
     return render(
         request,
         "chancery/announcements.html",
@@ -638,6 +660,8 @@ def chancery_announcements(request):
             "announcements": Announcement.objects.select_related("deanery", "created_by")[:20],
             "deaneries": Deanery.objects.all(),
             "audiences": Announcement.AUDIENCE_CHOICES,
+            "parishes": parishes,
+            "active_period": active_period,
         },
     )
 
@@ -649,6 +673,7 @@ def announcement_push(request):
     body = (request.POST.get("body") or "").strip()
     audience = request.POST.get("audience") or Announcement.AUDIENCE_ALL
     deanery_id = request.POST.get("deanery_id")
+    parish_ids = [int(pid) for pid in request.POST.getlist("parish_ids") if str(pid).isdigit()]
     send_email = request.POST.get("send_email") == "on"
 
     if not title or not body:
@@ -656,21 +681,43 @@ def announcement_push(request):
         return redirect("chancery_announcements")
 
     deanery = Deanery.objects.filter(pk=deanery_id).first() if (audience == Announcement.AUDIENCE_DEANERY and deanery_id) else None
-    parishes = Parish.objects.filter(active=True, submits_returns=True)
-    if deanery:
+    parishes = Parish.objects.filter(active=True, submits_returns=True).select_related("deanery")
+    period = services.period_for_today()
+
+    if audience == Announcement.AUDIENCE_SELECTED:
+        if not parish_ids:
+            messages.error(request, "Please select at least one parish recipient.")
+            return redirect("chancery_announcements")
+        parishes = Parish.objects.filter(active=True, pk__in=parish_ids).select_related("deanery")
+    elif deanery:
         parishes = parishes.filter(deanery=deanery)
     elif audience == Announcement.AUDIENCE_PENDING:
-        period = services.period_for_today()
         if period:
             filed_ids = QuarterlyReturn.objects.filter(
                 period=period, status__in=QuarterlyReturn.FILED_STATUSES
             ).values_list("parish_id", flat=True)
             parishes = parishes.exclude(pk__in=filed_ids)
 
+    parishes = list(parishes)
+    ret_map = {}
+    if period and parishes:
+        ret_map = {
+            r.parish_id: r
+            for r in QuarterlyReturn.objects.filter(period=period, parish__in=parishes).prefetch_related("payments")
+        }
+
     sent_count = 0
     for p in parishes:
         sent_count += services.notify_parish_priests(
-            p, title, body, kind=PortalNotification.KIND_ANNOUNCEMENT, link="/portal/", send_email=send_email
+            p,
+            title,
+            body,
+            kind=PortalNotification.KIND_ANNOUNCEMENT,
+            link="/portal/",
+            send_email=send_email,
+            personalize=True,
+            period=period,
+            ret=ret_map.get(p.id),
         )
 
     Announcement.objects.create(
@@ -682,5 +729,5 @@ def announcement_push(request):
         sent_count=sent_count,
         created_by=request.user,
     )
-    messages.success(request, f"Broadcast sent ({sent_count} priest notification{'s' if sent_count != 1 else ''}).")
+    messages.success(request, f"Broadcast sent ({sent_count} personalized notification{'s' if sent_count != 1 else ''}).")
     return redirect("chancery_announcements")
