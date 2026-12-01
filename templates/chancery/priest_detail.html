@@ -2,11 +2,16 @@
 {% block page_kicker %}Priests Directory{% endblock %}
 {% block page_title %}{{ priest }}{% endblock %}
 {% block topbar_actions %}
-  <a class="btn btn-primary btn-sm" href="{% url 'transfer' %}?priest={{ priest.pk }}">Assign / Transfer</a>
-  <a class="btn btn-sm" href="{% url 'priest_list' %}">All priests</a>
+  <a class="btn btn-primary btn-sm hide-mobile" href="{% url 'transfer' %}?priest={{ priest.pk }}">Assign / Transfer</a>
+  <a class="btn btn-sm hide-mobile" href="{% url 'priest_list' %}">All priests</a>
 {% endblock %}
 
 {% block content %}
+<div class="show-mobile-only mobile-action-bar">
+  <a class="btn btn-primary btn-sm" style="flex:1" href="{% url 'transfer' %}?priest={{ priest.pk }}">Assign / Transfer</a>
+  <a class="btn btn-sm" style="flex:1" href="{% url 'priest_list' %}">All priests</a>
+</div>
+
 <div class="grid-2">
   <div class="panel panel-accent">
     <div class="panel-header"><h2>Priest Details</h2></div>
@@ -15,8 +20,12 @@
         {% csrf_token %}
         {% for field in form %}
           <div class="form-row">
-            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-            {{ field }}
+            {% if field.field.widget.input_type == "checkbox" %}
+              <label class="checkbox-row" for="{{ field.id_for_label }}">{{ field }}<span>{{ field.label }}</span></label>
+            {% else %}
+              <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}
+            {% endif %}
             {{ field.errors }}
           </div>
         {% endfor %}

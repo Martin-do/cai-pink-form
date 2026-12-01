@@ -1,6 +1,6 @@
 from django.conf import settings
 
-from .access import is_chancery, linked_priest
+from .access import current_parishes, is_chancery, linked_priest
 
 
 def _initials(name):
@@ -27,6 +27,7 @@ def portal(request):
         "user_role_label": "Chancery Admin" if chancery else "Parish Priest",
         "unread_notifications_count": 0,
         "recent_notifications": [],
+        "primary_parish": None,
     }
     if user.is_authenticated:
         priest = linked_priest(user)
@@ -36,6 +37,8 @@ def portal(request):
             display = user.get_full_name() or user.email or user.username
         ctx["user_display_name"] = display
         ctx["user_initials"] = _initials(display)
+        if not chancery:
+            ctx["primary_parish"] = current_parishes(user).first()
 
         from returns.models import PortalNotification
 

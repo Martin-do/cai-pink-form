@@ -335,7 +335,7 @@ a:hover { color: var(--rose-800); text-decoration: none; }
   background: var(--topbar-bg);
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border);
-  padding: 0 1.5rem;
+  padding: 0 1.75rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -388,10 +388,10 @@ a:hover { color: var(--rose-800); text-decoration: none; }
 }
 
 .page-content {
-  padding: 1.5rem;
-  max-width: 1320px;
+  padding: 1.5rem 1.75rem;
+  max-width: 1480px;
   width: 100%;
-  margin: 0 auto;
+  margin: 0;
   flex: 1;
 }
 
@@ -780,20 +780,26 @@ input.money { width: 102px; text-align: right; font-variant-numeric: tabular-num
    ========================================================================= */
 .stepper {
   display: flex;
-  gap: .5rem;
-  padding: .4rem;
+  gap: .35rem;
+  padding: .35rem;
   background: var(--stepper-bg);
+  border: 1px solid var(--border);
   border-radius: 12px;
   margin-bottom: 1.25rem;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
 }
+.stepper::-webkit-scrollbar { display: none; }
 .step-btn {
-  flex: 1 1 180px;
+  flex: 1 1 0;
+  min-width: max-content;
+  white-space: nowrap;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: .5rem;
-  padding: .6rem 1rem;
+  gap: .45rem;
+  padding: .52rem .9rem;
   border-radius: 9px;
   border: none;
   background: transparent;
@@ -1678,4 +1684,82 @@ input.amount-input-lg {
     animation-iteration-count: 1 !important;
     transition-duration: .01ms !important;
   }
+}
+
+/* =========================================================================
+   SITEWIDE POLISH: FILTER RHYTHM, CHECKBOXES, SEGMENTED PILLS & AUTH FLOAT
+   ========================================================================= */
+.filter-bar input[type=text],
+.filter-bar select {
+  height: 38px;
+}
+.filter-bar > .btn {
+  height: 38px;
+  padding: 0 1rem;
+}
+
+input[type=checkbox] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--rose-700);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.checkbox-row {
+  display: flex;
+  align-items: flex-start;
+  gap: .6rem;
+  cursor: pointer;
+  font-weight: 500;
+  font-size: 13.5px;
+  color: var(--ink);
+  margin: 0;
+}
+.checkbox-row input[type=checkbox] {
+  margin-top: 3px;
+}
+
+.segmented-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  padding: .25rem;
+  background: var(--stepper-bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.seg-pill {
+  padding: .34rem .78rem;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+  transition: all .15s ease;
+}
+.seg-pill:hover { color: var(--ink); }
+.seg-pill.active {
+  background: var(--surface);
+  color: var(--rose-700);
+  box-shadow: var(--shadow-xs);
+}
+
+a.bell-item {
+  display: block;
+  color: var(--ink);
+  text-decoration: none;
+}
+a.bell-item:hover {
+  background: var(--table-hover-bg);
+  color: var(--ink);
+}
+
+.auth-theme-float {
+  position: fixed;
+  top: 1rem;
+  right: 1rem;
+  z-index: 40;
+}
+.dual-logo-img {
+  filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.32));
 }

@@ -268,7 +268,7 @@ def return_accept(request, pk):
     except ValueError as exc:
         messages.error(request, str(exc))
     else:
-        messages.success(request, "Return marked as Accepted.")
+        messages.success(request, "Return approved and locked.")
     return redirect("return_detail", pk=pk)
 
 
@@ -354,7 +354,7 @@ def line_items(request):
                 changed = True
             if changed:
                 li.save()
-        messages.success(request, "Pink sheet line settings updated.")
+        messages.success(request, "Sheet line settings updated.")
         return redirect("line_items")
     return render(
         request,

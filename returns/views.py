@@ -270,7 +270,7 @@ def parish_log(request, parish_id):
         )
         key, change = services.log_delta(new_entry)
         services.sync_logs_to_return(parish, period, request.user, deltas={key: change})
-        messages.success(request, f"Logged ₦{amount:,.2f} and auto-collated into {period}.")
+        messages.success(request, f"Logged ₦{amount:,.2f} into {period}.")
         return redirect(f"{request.path}?tab={tab}&period={period.pk}")
 
     today = timezone.localdate()
@@ -341,7 +341,7 @@ def parish_custom_expense_create(request, parish_id):
     line_id = request.POST.get("mapped_line_id")
     mapped = LineItem.objects.filter(pk=line_id, kind=LineItem.KIND_EXPENSE, active=True).first()
     if not name or not mapped:
-        messages.error(request, "Provide an expense name and select a Pink Sheet expense category.")
+        messages.error(request, "Provide an expense name and select a default sheet category.")
     else:
         obj, created = ParishCustomExpense.objects.get_or_create(
             parish=parish, name__iexact=name,

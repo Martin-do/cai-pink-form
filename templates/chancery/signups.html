@@ -3,9 +3,12 @@
 {% block page_title %}Priest Account Sign-ups{% endblock %}
 
 {% block content %}
-<div class="stepper" style="max-width:540px">
+<div class="stepper" style="max-width:460px" role="tablist">
   {% for code, label in statuses %}
-    <a class="step-btn {% if status == code %}active{% endif %}" href="?status={{ code }}">{{ label }}</a>
+    <a class="step-btn {% if status == code %}active{% endif %}" href="?status={{ code }}">
+      <span>{{ label }}</span>
+      {% if code == "pending" and pending_signups %}<span class="badge badge-levy badge-plain" style="padding:1px 7px;font-size:11px">{{ pending_signups }}</span>{% endif %}
+    </a>
   {% endfor %}
 </div>
 
@@ -16,7 +19,7 @@
       <div class="small muted">Verify priest identities and link their login to the official Archdiocesan list</div>
     </div>
   </div>
-  <div class="table-scroll">
+  <div class="desktop-table-wrap table-scroll">
     <table>
       <thead>
         <tr>
@@ -75,6 +78,51 @@
         {% endfor %}
       </tbody>
     </table>
+  </div>
+
+  <div class="mobile-card-list">
+    {% for r in rows %}
+    <div class="mobile-card">
+      <div class="mobile-card-top">
+        <div>
+          <strong>{{ r.profile.name_as_listed }}</strong>
+          <div class="small muted">{{ r.profile.user.email }}{% if r.profile.phone %} &middot; {{ r.profile.phone }}{% endif %}</div>
+          <div class="small muted">Claimed: {{ r.profile.claimed_parish|default:"—" }}</div>
+        </div>
+        <span class="small muted">{{ r.profile.created_at|date:"j M" }}</span>
+      </div>
+      {% if status == "pending" %}
+      <form method="post" action="{% url 'signup_decide' r.profile.pk %}" style="display:grid;gap:.5rem;margin-top:.4rem">
+        {% csrf_token %}
+        {{ r.form.priest }}
+        <input type="text" name="{{ r.form.note.html_name }}" placeholder="Note (optional)">
+        <div style="display:flex;gap:.4rem;flex-wrap:wrap">
+          <button class="btn btn-primary btn-sm" style="flex:1" type="submit" name="action" value="approve" data-loading-text="Approving...">Approve &amp; Link</button>
+          <button class="btn btn-soft btn-sm" style="flex:1" type="submit" name="action" value="approve_new" formnovalidate data-loading-text="Creating...">Create New</button>
+          <button class="btn btn-danger btn-sm" type="submit" name="action" value="reject" formnovalidate data-loading-text="Rejecting...">Reject</button>
+        </div>
+      </form>
+      {% if not r.has_exact_match %}
+        <div class="small" style="margin-top:.35rem;color:var(--amber)">No close match — pick a priest or click <strong>Create New</strong>.</div>
+      {% endif %}
+      {% elif status == "approved" %}
+        <div style="padding-top:.4rem;border-top:1px solid var(--border-soft)">
+          <div class="small" style="font-weight:600">{{ r.linked|default:r.profile.review_note|default:"—" }}</div>
+          {% if r.linked_parishes %}<div class="small muted" style="margin-bottom:.45rem">{{ r.linked_parishes }}</div>{% endif %}
+          {% if r.linked %}
+          <form method="post" action="{% url 'signup_decide' r.profile.pk %}" style="margin:0">
+            {% csrf_token %}
+            <button class="btn btn-sm btn-block" type="submit" name="action" value="unlink" data-loading-text="Unlinking...">Unlink &amp; Re-open</button>
+          </form>
+          {% endif %}
+        </div>
+      {% else %}
+        <div class="small muted">{{ r.linked|default:r.profile.review_note|default:"—" }}</div>
+      {% endif %}
+    </div>
+    {% empty %}
+    <div class="small muted">No {{ status }} sign-ups right now.</div>
+    {% endfor %}
   </div>
 </div>
 {% endblock %}

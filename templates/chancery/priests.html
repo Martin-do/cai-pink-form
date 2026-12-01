@@ -2,17 +2,22 @@
 {% block page_kicker %}Directory &amp; Access{% endblock %}
 {% block page_title %}Priests Directory{% endblock %}
 {% block topbar_actions %}
-  <a class="btn btn-sm" href="{% url 'transfer' %}">Transfer / Assign</a>
-  <a class="btn btn-primary btn-sm" href="{% url 'priest_create' %}">Add priest</a>
+  <a class="btn btn-sm hide-mobile" href="{% url 'transfer' %}">Transfer / Assign</a>
+  <a class="btn btn-primary btn-sm hide-mobile" href="{% url 'priest_create' %}">Add priest</a>
 {% endblock %}
 
 {% block content %}
+<div class="show-mobile-only mobile-action-bar">
+  <a class="btn btn-sm" style="flex:1" href="{% url 'transfer' %}">Transfer / Assign</a>
+  <a class="btn btn-primary btn-sm" style="flex:1" href="{% url 'priest_create' %}">Add priest</a>
+</div>
+
 <form method="get" class="filter-bar">
   <div class="filter-field search-box">
     <label for="priest-q">Search Priests or Parishes</label>
     <div style="position:relative">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-      <input id="priest-q" type="text" name="q" value="{{ q }}" placeholder="Search by priest or parish name..." data-table-search="#priests-table">
+      <input id="priest-q" type="text" name="q" value="{{ q }}" placeholder="Search by priest or parish name..." data-table-search="#priests-table, #priests-mobile">
     </div>
   </div>
   <div class="filter-field">
@@ -24,7 +29,7 @@
       <option value="unassigned" {% if f == "unassigned" %}selected{% endif %}>No current parish</option>
     </select>
   </div>
-  <button class="btn btn-primary btn-sm" type="submit" data-loading-text="Searching...">Search</button>
+  <button class="btn btn-primary" type="submit" data-loading-text="Searching...">Search</button>
 </form>
 
 <div class="panel panel-accent">
@@ -34,7 +39,7 @@
       <div class="small muted">{{ priests|length }} priest{{ priests|length|pluralize }}</div>
     </div>
   </div>
-  <div class="table-scroll">
+  <div class="desktop-table-wrap table-scroll">
     <table id="priests-table">
       <thead>
         <tr><th>Name</th><th>Current Assignment(s)</th><th>Portal Account</th><th>Contact</th><th></th></tr>
@@ -70,6 +75,30 @@
         {% endfor %}
       </tbody>
     </table>
+  </div>
+
+  <div id="priests-mobile" class="mobile-card-list">
+    {% for p in priests %}
+    <div class="mobile-card" data-searchable="{{ p }} {% for a in p.active_assignments %}{{ a.parish.name }} {% endfor %}">
+      <div class="mobile-card-top">
+        <div>
+          <a href="{% url 'priest_detail' p.pk %}"><strong>{{ p }}</strong></a>
+          <div class="small muted">
+            {% for a in p.active_assignments %}{{ a.parish.name }} ({{ a.get_role_display }}){% if not forloop.last %}, {% endif %}{% empty %}Unassigned{% endfor %}
+          </div>
+          {% if p.phone %}<div class="small muted">{{ p.phone }}</div>{% endif %}
+        </div>
+        {% if p.user %}
+          <span class="badge badge-submitted">Linked</span>
+        {% else %}
+          <span class="badge badge-draft">Unlinked</span>
+        {% endif %}
+      </div>
+      <a class="btn btn-soft btn-block btn-sm" href="{% url 'transfer' %}?priest={{ p.pk }}">Transfer / Assign</a>
+    </div>
+    {% empty %}
+    <div class="small muted">No priests found.</div>
+    {% endfor %}
   </div>
 </div>
 {% endblock %}

@@ -6,7 +6,7 @@
 <div class="grid-layout-aside">
   <div class="panel panel-accent">
     <div class="panel-header"><h2>Existing Quarters &amp; Deadlines</h2></div>
-    <div class="table-scroll">
+    <div class="desktop-table-wrap table-scroll">
       <table>
         <thead><tr><th>Period</th><th>Due date</th><th>Levy rate</th><th>State</th><th></th></tr></thead>
         <tbody>
@@ -27,6 +27,23 @@
         </tbody>
       </table>
     </div>
+    <div class="mobile-card-list">
+      {% for p in periods %}
+      <div class="mobile-row-item">
+        <div class="mobile-row-main">
+          <div class="mobile-row-title">{{ p.label }}</div>
+          <div class="mobile-row-meta">Due {{ p.due_date|date:"j M Y" }} &middot; {{ p.levy_percent }}%</div>
+        </div>
+        <div class="mobile-row-right">
+          {% if p.is_open %}<span class="badge badge-submitted">Open</span>{% else %}<span class="badge badge-draft">Closed</span>{% endif %}
+          <form method="post" action="{% url 'period_toggle' p.pk %}" style="margin:0">
+            {% csrf_token %}
+            <button class="btn btn-sm" type="submit" data-loading-text="Updating...">{% if p.is_open %}Close{% else %}Reopen{% endif %}</button>
+          </form>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
   </div>
 
   <div class="panel panel-accent">
@@ -36,8 +53,12 @@
         {% csrf_token %}
         {% for field in form %}
           <div class="form-row">
-            <label for="{{ field.id_for_label }}">{{ field.label }}</label>
-            {{ field }}
+            {% if field.field.widget.input_type == "checkbox" %}
+              <label class="checkbox-row" for="{{ field.id_for_label }}">{{ field }}<span>{{ field.label }}</span></label>
+            {% else %}
+              <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+              {{ field }}
+            {% endif %}
             {{ field.errors }}
           </div>
         {% endfor %}

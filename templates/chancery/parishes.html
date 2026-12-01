@@ -2,16 +2,20 @@
 {% block page_kicker %}Directory &amp; Access{% endblock %}
 {% block page_title %}Parishes &amp; Units{% endblock %}
 {% block topbar_actions %}
-  <a class="btn btn-primary btn-sm" href="{% url 'parish_create' %}">Add parish</a>
+  <a class="btn btn-primary btn-sm hide-mobile" href="{% url 'parish_create' %}">Add parish</a>
 {% endblock %}
 
 {% block content %}
+<div class="show-mobile-only mobile-action-bar">
+  <a class="btn btn-primary btn-sm" style="flex:1" href="{% url 'parish_create' %}">Add parish</a>
+</div>
+
 <form method="get" class="filter-bar">
   <div class="filter-field search-box">
     <label for="parish-q">Search Parishes</label>
     <div style="position:relative">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-      <input id="parish-q" type="text" name="q" value="{{ q }}" placeholder="Search parish or priest..." data-table-search="#parishes-table">
+      <input id="parish-q" type="text" name="q" value="{{ q }}" placeholder="Search parish or priest..." data-table-search="#parishes-table, #parishes-mobile">
     </div>
   </div>
   <div class="filter-field">
@@ -23,7 +27,7 @@
       {% endfor %}
     </select>
   </div>
-  <button class="btn btn-primary btn-sm" type="submit" data-loading-text="Filtering...">Filter</button>
+  <button class="btn btn-primary" type="submit" data-loading-text="Filtering...">Filter</button>
 </form>
 
 <div class="panel panel-accent">
@@ -33,7 +37,7 @@
       <div class="small muted">{{ parishes|length }} unit{{ parishes|length|pluralize }}</div>
     </div>
   </div>
-  <div class="table-scroll">
+  <div class="desktop-table-wrap table-scroll">
     <table id="parishes-table">
       <thead>
         <tr><th>Parish</th><th>Deanery</th><th>Current Priests</th><th>Returns</th><th></th></tr>
@@ -70,6 +74,26 @@
         {% endfor %}
       </tbody>
     </table>
+  </div>
+
+  <div id="parishes-mobile" class="mobile-card-list">
+    {% for p in parishes %}
+    <div class="mobile-card" data-searchable="{{ p.name }} {{ p.deanery }} {% for a in p.active_assignments %}{{ a.priest }} {% endfor %}">
+      <div class="mobile-card-top">
+        <div>
+          <a href="{% url 'parish_detail' p.pk %}"><strong>{{ p.name }}</strong></a>
+          <div class="small muted">{{ p.deanery }}</div>
+          <div class="small muted">
+            {% for a in p.active_assignments %}{{ a.priest }}{% if not forloop.last %}, {% endif %}{% empty %}Unassigned{% endfor %}
+          </div>
+        </div>
+        {% if p.submits_returns %}<span class="badge badge-levy">Required</span>{% else %}<span class="badge badge-draft">Exempt</span>{% endif %}
+      </div>
+      <a class="btn btn-soft btn-block btn-sm" href="{% url 'transfer' %}?parish={{ p.pk }}">Assign priest</a>
+    </div>
+    {% empty %}
+    <div class="small muted">No parishes found.</div>
+    {% endfor %}
   </div>
 </div>
 {% endblock %}

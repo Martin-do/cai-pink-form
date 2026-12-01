@@ -2,6 +2,10 @@
 {% load static %}
 {% block title %}Create Priest Account – {{ DIOCESE_NAME }}{% endblock %}
 {% block shell %}
+<button type="button" class="icon-btn auth-theme-float" data-theme-toggle aria-label="Toggle dark mode">
+  <svg data-icon-moon width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+  <svg data-icon-sun width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+</button>
 <div class="auth-screen">
   <aside class="auth-visual">
     <div class="auth-slideshow" data-auth-slideshow>
@@ -13,12 +17,12 @@
           <img src="{% static 'img/logos-combined.png' %}" alt="Catholic Archdiocese of Ibadan and Archbishop Emblems">
         </span>
         <div>
-          <div style="font-family:'Plus Jakarta Sans',sans-serif;font-weight:700;font-size:1rem;color:#fff">{{ DIOCESE_NAME }}</div>
-          <div style="font-size:12px;color:rgba(251,191,36,0.95);letter-spacing:.05em;text-transform:uppercase">Priest Onboarding</div>
+          <div style="font-family:'Plus Jakarta Sans',sans-serif;font-weight:800;font-size:1.32rem;line-height:1.18;color:#fff">{{ DIOCESE_NAME }}</div>
+          <div style="font-size:13px;font-weight:700;color:rgba(251,191,36,0.95);letter-spacing:.06em;text-transform:uppercase;margin-top:2px">Priest Onboarding</div>
         </div>
       </div>
       <h1>One account across every parish assignment</h1>
-      <p>Register once with your details. When transfers occur, the Chancery updates your assignment and your new parish appears in your dashboard automatically.</p>
+      <p class="hide-mobile">Register once with your details. When transfers occur, the Chancery updates your assignment and your new parish appears in your dashboard automatically.</p>
 
       <ul class="auth-glass-list">
         <li><span class="auth-glass-badge">1</span><span>Register with your name &amp; email address</span></li>
@@ -26,7 +30,7 @@
         <li><span class="auth-glass-badge">3</span><span>Submit quarterly returns for the parish you currently head</span></li>
       </ul>
     </div>
-    <p class="small" style="position:relative;z-index:2;color:rgba(255,255,255,.78);margin:2rem 0 0">
+    <p class="small auth-visual-footer" style="position:relative;z-index:2;color:rgba(255,255,255,.78);margin:2rem 0 0">
       St. Mary's Cathedral, Oke-Paadi &middot; {{ DIOCESE_NAME }}
     </p>
   </aside>

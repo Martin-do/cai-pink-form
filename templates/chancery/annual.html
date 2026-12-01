@@ -9,7 +9,7 @@
     <label for="annual-search">Quick Search</label>
     <div style="position:relative">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-      <input id="annual-search" type="text" placeholder="Filter by parish or deanery..." data-table-search="#annual-table">
+      <input id="annual-search" type="text" placeholder="Filter by parish or deanery..." data-table-search="#annual-table, #annual-mobile">
     </div>
   </div>
   <div class="filter-field">
@@ -38,7 +38,7 @@
       <div class="small muted">Annual consolidated position for {{ year }}</div>
     </div>
   </div>
-  <div class="table-scroll">
+  <div class="desktop-table-wrap table-scroll">
     <table id="annual-table">
       <thead>
         <tr>
@@ -84,6 +84,50 @@
         </tr>
       </tbody>
     </table>
+  </div>
+
+  <div id="annual-mobile" class="mobile-card-list">
+    <div class="mobile-card" style="background:var(--surface-subtle)">
+      <div class="mobile-card-top"><strong>DIOCESAN TOTAL ({{ year }})</strong></div>
+      <div class="mobile-card-metrics" style="margin-bottom:0;border-bottom:none">
+        <div>
+          <div class="mobile-metric-label">Income</div>
+          <div class="mobile-metric-val">{{ CURRENCY }}{{ grand.income|floatformat:0|intcomma }}</div>
+        </div>
+        <div>
+          <div class="mobile-metric-label">Net Levy</div>
+          <div class="mobile-metric-val">{{ CURRENCY }}{{ grand.net_levy|floatformat:0|intcomma }}</div>
+        </div>
+        <div>
+          <div class="mobile-metric-label">Owing</div>
+          <div class="mobile-metric-val">{{ CURRENCY }}{{ grand.outstanding|floatformat:0|intcomma }}</div>
+        </div>
+      </div>
+    </div>
+    {% for r in rows %}
+    <div class="mobile-card" data-searchable="{{ r.parish.name }} {{ r.parish.deanery }}">
+      <div class="mobile-card-top">
+        <div>
+          <a href="{% url 'parish_detail' r.parish.pk %}"><strong>{{ r.parish.name }}</strong></a>
+          <div class="small muted">{{ r.parish.deanery }}</div>
+        </div>
+      </div>
+      <div class="mobile-card-metrics" style="margin-bottom:0;border-bottom:none">
+        <div>
+          <div class="mobile-metric-label">Income</div>
+          <div class="mobile-metric-val">{{ CURRENCY }}{{ r.income|floatformat:0|intcomma }}</div>
+        </div>
+        <div>
+          <div class="mobile-metric-label">Net Levy</div>
+          <div class="mobile-metric-val">{{ CURRENCY }}{{ r.net_levy|floatformat:0|intcomma }}</div>
+        </div>
+        <div>
+          <div class="mobile-metric-label">Owing</div>
+          <div class="mobile-metric-val">{{ CURRENCY }}{{ r.outstanding|floatformat:0|intcomma }}</div>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
   </div>
 </div>
 {% endblock %}

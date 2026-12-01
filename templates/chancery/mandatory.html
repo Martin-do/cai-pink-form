@@ -156,9 +156,9 @@
       <h2>Parish Submission Tracking</h2>
       <div class="small muted">Tracks submitted parish returns for {{ year }} Mandatory Collections</div>
     </div>
-    <div style="display:flex;gap:.4rem">
-      <a class="btn btn-sm {% if status_filter == 'all' %}btn-primary{% endif %}" href="?year={{ year }}&status=all">All</a>
-      <a class="btn btn-sm {% if status_filter == 'pending' %}btn-primary{% endif %}" href="?year={{ year }}&status=pending">Not Yet Submitted</a>
+    <div class="segmented-pills">
+      <a class="seg-pill {% if status_filter == 'all' %}active{% endif %}" href="?year={{ year }}&status=all">All</a>
+      <a class="seg-pill {% if status_filter == 'pending' %}active{% endif %}" href="?year={{ year }}&status=pending">Not Yet Submitted</a>
     </div>
   </div>
   <div class="desktop-table-wrap table-scroll">
