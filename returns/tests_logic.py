@@ -300,3 +300,27 @@ class LogToSheetTests(LogicBase):
         q4_ret = QuarterlyReturn.objects.get(parish=self.parish, period=q4)
         self.assertEqual(q4_ret.status, QuarterlyReturn.STATUS_SUBMITTED)
         self.assertEqual(q4_ret.levy_due, D("20000.00"))
+
+    def test_draft_autosave_endpoint_persists_and_blocks_when_submitted(self):
+        self.client.force_login(self.user)
+        cc = self.line("I02")
+        url = reverse("return_edit", args=[self.parish.pk, self.q1.pk])
+        r = self.client.post(
+            url,
+            {"action": "autosave", "opening_balance": "0", f"inc-{cc.id}-1-c": "120000"},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.json()["ok"])
+        ret = QuarterlyReturn.objects.get(parish=self.parish, period=self.q1)
+        self.assertEqual(ret.total_income, D("120000.00"))
+        self.assertEqual(ret.levy_due, D("30000.00"))
+
+        services.submit_return(ret, self.user)
+        r_locked = self.client.post(
+            url,
+            {"action": "autosave", "opening_balance": "0", f"inc-{cc.id}-1-c": "999"},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(r_locked.status_code, 400)
+        self.assertFalse(r_locked.json()["ok"])

@@ -314,7 +314,8 @@
       <span class="hide-mobile">Exp: </span><strong>{{ CURRENCY }}<span id="bar-expense">{{ sheet.summary.total_expenditure|floatformat:2|intcomma }}</span></strong> &middot;
       <span style="color:var(--rose-700)">Levy ({{ period.levy_percent }}%): <strong>{{ CURRENCY }}<span id="bar-levy">{{ sheet.summary.levy_due|floatformat:2|intcomma }}</span></strong></span>
     </div>
-    <div>
+    <div style="display:flex;align-items:center;gap:.65rem;flex-wrap:wrap">
+      <span id="autosave-status" class="small muted" aria-live="polite"></span>
       <button class="btn btn-primary btn-sm" type="submit" name="action" value="save" data-loading-text="Saving draft...">Save draft</button>
     </div>
   </div>
@@ -322,7 +323,7 @@
 {% endblock %}
 
 {% block scripts %}
-<script src="{% static 'js/return_form.js' %}"></script>
+<script src="{% static 'js/return_form.js' %}?v=20261201b"></script>
 {% endblock %}
 
 {% block mobile_nav %}

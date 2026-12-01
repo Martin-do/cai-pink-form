@@ -121,13 +121,55 @@
   }
 
   let isDirty = false;
+  let editSeq = 0;
+  let saveTimer = null;
+  const statusEl = document.getElementById("autosave-status");
+
+  function setStatus(text, tone) {
+    if (!statusEl) return;
+    statusEl.textContent = text;
+    statusEl.style.color = tone === "ok" ? "var(--green)" : tone === "err" ? "var(--red)" : "var(--muted)";
+  }
+
+  async function runAutosave() {
+    if (!isDirty) return;
+    const seqAtStart = editSeq;
+    setStatus("Saving draft...", "muted");
+    try {
+      const fd = new FormData(form);
+      fd.set("action", "autosave");
+      const resp = await fetch(form.action || window.location.pathname, {
+        method: "POST",
+        body: fd,
+        headers: { "X-Requested-With": "XMLHttpRequest" },
+        credentials: "same-origin",
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.ok) {
+        if (editSeq === seqAtStart) isDirty = false;
+        setStatus("✓ Saved " + (data.saved_at || ""), "ok");
+      } else {
+        setStatus(data.error || "Autosave failed — click Save draft", "err");
+      }
+    } catch (_) {
+      setStatus("Offline — click Save draft to save", "err");
+    }
+  }
+
   form.addEventListener("input", (e) => {
-    if (e.target.matches("input.money, #opening-balance-input, #id_prepared_by, #id_remarks")) {
+    if (e.target.matches("input.money, #opening-balance-input, #id_prepared_by, #id_remarks, input[type=text]")) {
       isDirty = true;
+      editSeq += 1;
+      setStatus("Unsaved changes...", "muted");
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(runAutosave, 2200);
     }
     if (e.target.matches("input.money, #opening-balance-input")) recalc();
   });
-  form.addEventListener("submit", () => { isDirty = false; });
+  form.addEventListener("submit", () => {
+    clearTimeout(saveTimer);
+    isDirty = false;
+  });
   window.addEventListener("beforeunload", (e) => {
     if (!isDirty) return;
     e.preventDefault();

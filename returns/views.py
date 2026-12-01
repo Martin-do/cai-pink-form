@@ -1,7 +1,7 @@
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.db.models import Q
-from django.http import Http404
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -83,10 +83,15 @@ def return_edit(request, parish_id, period_id):
         raise PermissionDenied("You are not currently assigned to this parish.")
 
     existing = QuarterlyReturn.objects.filter(parish=parish, period=period).first()
+    is_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest" or request.POST.get("action") == "autosave"
     if existing and not existing.is_editable:
+        if is_ajax:
+            return JsonResponse({"ok": False, "error": "Return is already submitted and locked."}, status=400)
         messages.info(request, "This return has been submitted to the Chancery. Contact the Chancery if a revision is needed.")
         return redirect("return_detail", pk=existing.pk)
     if not period.is_open or period.start_date > timezone.localdate():
+        if is_ajax:
+            return JsonResponse({"ok": False, "error": "Reporting period is not open."}, status=400)
         messages.error(request, "This reporting period is not open for returns.")
         return redirect("my_dashboard")
 
@@ -98,11 +103,18 @@ def return_edit(request, parish_id, period_id):
         try:
             services.save_entries(ret, request.POST, request.user)
         except services.ReturnLocked as exc:
+            if is_ajax:
+                return JsonResponse({"ok": False, "error": str(exc)}, status=400)
             messages.error(request, str(exc))
             return redirect("return_detail", pk=ret.pk)
         except ValueError as exc:
+            if is_ajax:
+                return JsonResponse({"ok": False, "error": str(exc)}, status=400)
             messages.error(request, f"Not saved – please correct: {exc}")
             return redirect(request.path + "#" + request.POST.get("tab", ""))
+
+        if action == "autosave" or is_ajax:
+            return JsonResponse({"ok": True, "saved_at": timezone.localtime().strftime("%H:%M:%S")})
 
         if action == "submit":
             if not may_submit:

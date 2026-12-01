@@ -1908,3 +1908,31 @@ a.bell-item:hover {
   letter-spacing: .04em;
   color: var(--muted);
 }
+
+.stepper-inline {
+  display: inline-flex;
+  width: auto;
+  max-width: 100%;
+}
+.badge-stack {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  flex-wrap: wrap;
+}
+.table-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .4rem;
+  flex-wrap: nowrap;
+}
+.grid-layout-periods {
+  display: grid;
+  grid-template-columns: minmax(0, 1.95fr) minmax(270px, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+@media (max-width: 1024px) {
+  .grid-layout-periods { grid-template-columns: 1fr; }
+}

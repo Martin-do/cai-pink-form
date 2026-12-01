@@ -3,7 +3,7 @@
 {% block page_title %}Priest Account Sign-ups{% endblock %}
 
 {% block content %}
-<div class="stepper" style="max-width:460px" role="tablist">
+<div class="stepper stepper-inline" role="tablist">
   {% for code, label in statuses %}
     <a class="step-btn {% if status == code %}active{% endif %}" href="?status={{ code }}">
       <span>{{ label }}</span>
